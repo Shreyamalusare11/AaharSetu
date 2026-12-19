@@ -10,21 +10,46 @@ function Pages() {
   const navigate = useNavigate();
   const [session, setSession] = useState<Session | null>(null);
   const [notice, setNotice] = useState("");
-  const token = session?.accessToken;
+  const [restoring, setRestoring] = useState(true);
+  const account = session?.user.id;
+  useEffect(() => {
+    let active = true;
+    auth<Session | null>("session")
+      .then((value) => {
+        if (active) setSession(value);
+      })
+      .catch(() => {
+        if (active) setNotice("Please log in to continue.");
+      })
+      .finally(() => {
+        if (active) setRestoring(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const duration = session?.expiresIn;
   const dashboard = session && home(session.user.role);
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = (pathname === "/" ? "Food rescue network" : pathname.startsWith("/dashboard") ? "Overview" :
-      pathname === "/register" ? "Create account" : pathname === "/profile" ? "Profile" : "Log in") + " | AaharSetu";
+    document.title =
+      (pathname === "/"
+        ? "Food rescue network"
+        : pathname.startsWith("/dashboard")
+          ? "Overview"
+          : pathname === "/register"
+            ? "Create account"
+            : pathname === "/profile"
+              ? "Profile"
+              : "Log in") + " | AaharSetu";
     const main = document.querySelector("main");
     main?.setAttribute("tabindex", "-1");
     main?.focus({ preventScroll: true });
-  }, [pathname]);
+  }, [pathname, restoring]);
 
   useEffect(() => {
-    if (!token || !duration) return;
+    if (!account || !duration) return;
     const expire = () => {
       setSession(null);
       setNotice("Your session ended. Please log in again.");
@@ -35,10 +60,11 @@ function Pages() {
     async function checkSession() {
       if (document.hidden) return;
       try {
-        const { user } = await auth<{user: User}>("profile", undefined, token);
-        if (!controller.signal.aborted) setSession(previous => previous && { ...previous, user });
+        const { user } = await auth<{ user: User }>("profile", undefined, account);
+        if (!controller.signal.aborted) setSession((previous) => previous && { ...previous, user });
       } catch (err) {
-        if (!controller.signal.aborted && err instanceof AuthError && [401,403,404].includes(err.status)) expire();
+        if (!controller.signal.aborted && err instanceof AuthError && [401, 403, 404].includes(err.status))
+          expire();
       }
     }
     document.addEventListener("visibilitychange", checkSession);
@@ -50,7 +76,7 @@ function Pages() {
       clearTimeout(timer);
       clearInterval(interval);
     };
-  }, [token, duration]);
+  }, [account, duration]);
 
   function enter(next: Session) {
     setSession(next);
@@ -59,10 +85,10 @@ function Pages() {
   }
   async function save(body: object) {
     try {
-      const { user } = await auth<{user: User}>("profile", body, token);
-      setSession(previous => previous && previous.accessToken === token ? { ...previous, user } : previous);
+      const { user } = await auth<{ user: User }>("profile", body, account);
+      setSession((previous) => (previous && previous.user.id === account ? { ...previous, user } : previous));
     } catch (err) {
-      if (err instanceof AuthError && [401,403,404].includes(err.status)) {
+      if (err instanceof AuthError && [401, 403, 404].includes(err.status)) {
         setSession(null);
         setNotice("Your session ended. Please log in again.");
       }
@@ -70,28 +96,71 @@ function Pages() {
     }
   }
   async function logout() {
-    try { await auth("logout", undefined, token); setNotice("You have logged out."); }
-    catch { setNotice("Signed out locally. Server logout could not be confirmed."); }
+    try {
+      await auth("logout", undefined, account);
+      setNotice("You have logged out.");
+    } catch (err) {
+      if (!(err instanceof AuthError && err.status === 401))
+        throw new Error("Logout failed. Reconnect and retry before leaving this device.");
+    }
     setSession(null);
     navigate("/login", { replace: true });
   }
-  const protectedPage = !session || !dashboard ? <Navigate replace to="/login"/> :
-    pathname === dashboard || pathname === "/profile" ?
-      <Workspace token={session.accessToken} user={session.user} save={save} logout={logout} profile={pathname === "/profile"}/> :
-      <Navigate replace to={dashboard}/>;
-  return <>
-    <a href="#main" className="skip">Skip to content</a>
-    <Routes>
-      <Route path="/" element={<Landing dashboard={dashboard || undefined}/>}/>
-      <Route path="/login" element={dashboard ? <Navigate replace to={dashboard}/> : <Access key="login" enter={enter} notice={notice}/>}/>
-      <Route path="/register" element={dashboard ? <Navigate replace to={dashboard}/> : <Access key="register" register enter={enter}/>}/>
-      <Route path="/dashboard/*" element={protectedPage}/>
-      <Route path="/profile" element={protectedPage}/>
-      <Route path="*" element={<Navigate replace to="/"/>}/>
-    </Routes>
-  </>;
+  if (restoring)
+    return (
+      <main className="wrap py-12" role="main">
+        <p role="status">Checking session...</p>
+      </main>
+    );
+  const protectedPage =
+    !session || !dashboard ? (
+      <Navigate replace to="/login" />
+    ) : pathname === dashboard || pathname === "/profile" ? (
+      <Workspace
+        account={session.user.id}
+        user={session.user}
+        save={save}
+        logout={logout}
+        profile={pathname === "/profile"}
+      />
+    ) : (
+      <Navigate replace to={dashboard} />
+    );
+  return (
+    <>
+      <a href="#main" className="skip">
+        Skip to content
+      </a>
+      <Routes>
+        <Route path="/" element={<Landing dashboard={dashboard || undefined} />} />
+        <Route
+          path="/login"
+          element={
+            dashboard ? (
+              <Navigate replace to={dashboard} />
+            ) : (
+              <Access key="login" enter={enter} notice={notice} />
+            )
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            dashboard ? <Navigate replace to={dashboard} /> : <Access key="register" register enter={enter} />
+          }
+        />
+        <Route path="/dashboard/*" element={protectedPage} />
+        <Route path="/profile" element={protectedPage} />
+        <Route path="*" element={<Navigate replace to="/" />} />
+      </Routes>
+    </>
+  );
 }
 
 export default function App() {
-  return <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Pages/></BrowserRouter>;
+  return (
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <Pages />
+    </BrowserRouter>
+  );
 }

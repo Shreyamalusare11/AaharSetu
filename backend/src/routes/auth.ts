@@ -5,10 +5,17 @@ import bcrypt from "bcryptjs";
 import { SignJWT } from "jose";
 import { z } from "zod";
 import { env } from "../config/env.js";
-import { requireAuth, type AuthContext } from "../middleware/auth.js";
+import { cookieName, cookieOptions, sessionCookie, requireAuth, type AuthContext } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 
 const router = Router();
+router.use((req,res,next)=>{
+  res.set("Cache-Control","no-store");
+  if(req.header("X-AaharSetu")==="web" && req.header("Sec-Fetch-Site") && req.header("Sec-Fetch-Site")!=="same-origin"){
+    res.status(403).json({error:"Same-origin request required."});return;
+  }
+  next();
+});
 const key = new TextEncoder().encode(env.JWT_SECRET);
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false });
 
@@ -30,7 +37,7 @@ const publicRoles = ["DONOR", "NGO", "DELIVERY_PARTNER"] as const;
 const organizationTypeForRole = { DONOR: "DONOR", NGO: "NGO", DELIVERY_PARTNER: "DELIVERY_PARTNER" } as const;
 const profileSelect = { id: true, email: true, displayName: true, phone: true, avatarUrl: true, role: true, status: true, organization: { select: { id: true, name: true, type: true, status: true } } } as const;
 
-async function issueSession(userId: string, role: string) {
+async function issueSession(userId: string, role: string, req:import("express").Request, res:import("express").Response) {
   const sessionId = randomUUID();
   const tokenId = randomUUID();
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
@@ -45,6 +52,10 @@ async function issueSession(userId: string, role: string) {
     .setIssuer("aaharsetu").setAudience("aaharsetu-api")
     .setSubject(userId).setJti(tokenId).setIssuedAt().setExpirationTime("15m")
     .sign(key);
+  if (req.header("X-AaharSetu")==="web") {
+    res.cookie(cookieName, accessToken, {...cookieOptions, maxAge:900000});
+    return {expiresIn:900};
+  }
   return { accessToken, tokenType: "Bearer", expiresIn: 900 };
 }
 
@@ -82,7 +93,7 @@ router.post("/register", authLimiter, async (request, response) => {
       },
       select: profileSelect,
     }));
-    const session = await issueSession(user.id, user.role);
+    const session = await issueSession(user.id, user.role, request, response);
     response.status(201).json({ user, ...session });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -109,7 +120,7 @@ router.post("/login", authLimiter, async (request, response) => {
     return;
   }
   try {
-    const session = await issueSession(user.id, user.role);
+    const session = await issueSession(user.id, user.role, request, response);
     const safeUser = await prisma.user.findUnique({ where: { id: user.id }, select: profileSelect });
     response.status(200).json({ user: safeUser, ...session });
   } catch {
@@ -117,11 +128,20 @@ router.post("/login", authLimiter, async (request, response) => {
   }
 });
 
+router.get("/session",(req,res,next)=>{
+  if (!sessionCookie(req)) {res.status(204).end();return;}
+  next();
+});
 router.use(requireAuth);
+router.get("/session",async (_req,res)=>{
+  const user=await prisma.user.findUniqueOrThrow({where:{id:res.locals.auth.userId},select:profileSelect});
+  res.json({user,expiresIn:res.locals.expiresIn});
+});
 
 router.post("/logout", async (_request, response) => {
   const auth = response.locals.auth as AuthContext;
   await prisma.authSession.updateMany({ where: { id: auth.sessionId, revokedAt: null }, data: { revokedAt: new Date() } });
+  if (!_request.header("authorization")) response.clearCookie(cookieName,cookieOptions);
   response.status(204).end();
 });
 

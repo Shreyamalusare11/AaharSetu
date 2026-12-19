@@ -186,23 +186,30 @@ function Listings({ data, find }: { data: Data; find: (id: string) => void }) {
   );
 }
 
-export default function Dashboard({ token, user }: { token: string; user: User }) {
+export default function Dashboard({ account, user }: { account: string; user: User }) {
   const [params, setParams] = useSearchParams();
   const [data, setData] = useState<Data>();
   const [failure, setFailure] = useState("");
   const [tick, setTick] = useState(0);
-  const request = useMemo(() => api(token), [token]);
+  const request = useMemo(() => api(account), [account]);
   const donor = user.role === "DONOR";
-  const admin=user.role==="ADMIN";
-  const partner=user.role==="DELIVERY_PARTNER";
+  const admin = user.role === "ADMIN";
+  const partner = user.role === "DELIVERY_PARTNER";
   const verified = admin || user.organization?.status === "VERIFIED";
   const refresh = () => setTick((v) => v + 1);
   const go = (tab: string) => setParams({ tab });
   const links = [
     { id: "overview", title: "Overview", icon: LayoutDashboard },
-    ...(admin?[{id:"organizations",title:"Organizations",icon:ClipboardList},{id:"incidents",title:"Safety",icon:MapPin}]:partner?[]:[{ id: "list", title: donor ? "Donations" : "Requirements", icon: ClipboardList }]),
-    ...(user.role==="NGO" ? [{ id: "discover", title: "Discover", icon: MapPin }] : []),
-    { id: "pickups", title: admin?"Assignments":partner?"Deliveries":"Pickups", icon: Truck },
+    ...(admin
+      ? [
+          { id: "organizations", title: "Organizations", icon: ClipboardList },
+          { id: "incidents", title: "Safety", icon: MapPin },
+        ]
+      : partner
+        ? []
+        : [{ id: "list", title: donor ? "Donations" : "Requirements", icon: ClipboardList }]),
+    ...(user.role === "NGO" ? [{ id: "discover", title: "Discover", icon: MapPin }] : []),
+    { id: "pickups", title: admin ? "Assignments" : partner ? "Deliveries" : "Pickups", icon: Truck },
     { id: "history", title: "History", icon: History },
     { id: "inbox", title: "Notifications", icon: Bell },
   ].filter((l) => verified || ["overview", "inbox"].includes(l.id));
@@ -225,7 +232,9 @@ export default function Dashboard({ token, user }: { token: string; user: User }
         request<Notice[]>("operations/notifications"),
         verified ? request<Allocation[]>("operations/allocations?history=1") : [],
         verified && donor ? request<Summary>("donations") : undefined,
-        verified && !admin && !partner && !donor ? request<{ requirements: Need[] }>("requirements") : undefined,
+        verified && !admin && !partner && !donor
+          ? request<{ requirements: Need[] }>("requirements")
+          : undefined,
       ]);
       if (live) {
         setData({ notices, allocations, donorData, needs: requirements?.requirements ?? [] });
@@ -247,19 +256,35 @@ export default function Dashboard({ token, user }: { token: string; user: User }
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [tick, verified, request, donor,partner,admin]);
-  const pending = data?.allocations.filter((a) => a.status === "ACCEPTED" && !done(a) && (!partner || a.deliveries[0]?.status!=="DELIVERED")) ?? [];
+  }, [tick, verified, request, donor, partner, admin]);
+  const pending =
+    data?.allocations.filter(
+      (a) => a.status === "ACCEPTED" && !done(a) && (!partner || a.deliveries[0]?.status !== "DELIVERED"),
+    ) ?? [];
   const unread = data?.notices.filter((n) => n.status === "UNREAD").length || 0;
   const history = tab === "history";
   const activities = history ? (data?.allocations ?? []) : pending;
-  const ratings=data?.allocations.flatMap(a=>a.deliveries.flatMap(d=>d.reviews.filter(r=>r.subjectUserId===d.partnerId).map(r=>r.rating))) ?? [];
-  const stats = partner ? {active:pending.length, delivered:data?.allocations.filter(a=>a.deliveries[0]?.status==="DELIVERED").length, rating:ratings.length?(ratings.reduce((sum,n)=>sum+n,0)/ratings.length).toFixed(1)+"/5":"Unrated"} : donor
-    ? data?.donorData?.impact
-    : {
-        requirements: data?.needs.length,
-        pickups: pending.length,
-        distributed: data?.allocations.filter(done).length,
-      };
+  const ratings =
+    data?.allocations.flatMap((a) =>
+      a.deliveries.flatMap((d) =>
+        d.reviews.filter((r) => r.subjectUserId === d.partnerId).map((r) => r.rating),
+      ),
+    ) ?? [];
+  const stats = partner
+    ? {
+        active: pending.length,
+        delivered: data?.allocations.filter((a) => a.deliveries[0]?.status === "DELIVERED").length,
+        rating: ratings.length
+          ? (ratings.reduce((sum, n) => sum + n, 0) / ratings.length).toFixed(1) + "/5"
+          : "Unrated",
+      }
+    : donor
+      ? data?.donorData?.impact
+      : {
+          requirements: data?.needs.length,
+          pickups: pending.length,
+          distributed: data?.allocations.filter(done).length,
+        };
   return (
     <Context.Provider value={{ request, refresh, go, donor }}>
       <div className="wrap layout hub">
@@ -293,7 +318,7 @@ export default function Dashboard({ token, user }: { token: string; user: User }
           </div>
           <Feedback error={failure} />
           {!data && !failure && <p role="status">Loading workspace…</p>}
-          {admin && data && tab!=="inbox" && <Admin tick={tick} tab={tab} items={data.allocations}/>}
+          {admin && data && tab !== "inbox" && <Admin tick={tick} tab={tab} items={data.allocations} />}
           {!admin && tab === "overview" && (
             <>
               <section className="org row">
@@ -310,7 +335,7 @@ export default function Dashboard({ token, user }: { token: string; user: User }
               {verified && data && (
                 <>
                   <section className="card stack">
-                    <h2>{partner?"Delivery performance":donor ? "Meal impact" : "Activity"}</h2>
+                    <h2>{partner ? "Delivery performance" : donor ? "Meal impact" : "Activity"}</h2>
                     <div className="totals">
                       {Object.entries(stats ?? {}).map(([key, value]) => (
                         <div key={key}>
@@ -320,19 +345,27 @@ export default function Dashboard({ token, user }: { token: string; user: User }
                       ))}
                     </div>
                     <p>
-                      {partner?"Assigned deliveries, completed handovers and average rating.":donor
-                        ? "All-time servings only. Weights and packages are counted separately on each listing."
-                        : "Requirements, pending pickups and completed distributions."}
+                      {partner
+                        ? "Assigned deliveries, completed handovers and average rating."
+                        : donor
+                          ? "All-time servings only. Weights and packages are counted separately on each listing."
+                          : "Requirements, pending pickups and completed distributions."}
                     </p>
-                    {partner?<Link className="btn" to="?tab=pickups">View deliveries</Link>:<div className="tools">
-                      <Link className="btn" to="?tab=list&edit=new">
-                        <Plus />
-                        {donor ? "New donation" : "New requirement"}
+                    {partner ? (
+                      <Link className="btn" to="?tab=pickups">
+                        View deliveries
                       </Link>
-                      <button className="btn secondary" onClick={() => go(donor ? "pickups" : "discover")}>
-                        {donor ? "Manage pickups" : "Find food"}
-                      </button>
-                    </div>}
+                    ) : (
+                      <div className="tools">
+                        <Link className="btn" to="?tab=list&edit=new">
+                          <Plus />
+                          {donor ? "New donation" : "New requirement"}
+                        </Link>
+                        <button className="btn secondary" onClick={() => go(donor ? "pickups" : "discover")}>
+                          {donor ? "Manage pickups" : "Find food"}
+                        </button>
+                      </div>
+                    )}
                   </section>
                   <section className="card">
                     <h2>Recent activity</h2>

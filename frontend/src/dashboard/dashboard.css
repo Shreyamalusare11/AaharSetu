@@ -194,3 +194,7 @@
     gap: 0.7rem;
   }
 }
+
+.hub main > .row:first-child {display:grid;grid-template-columns:minmax(0,1fr) auto}
+.hub .minor {min-width:44px;justify-content:center}
+.hub .row > * {min-width:0}

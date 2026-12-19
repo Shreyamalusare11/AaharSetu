@@ -86,7 +86,15 @@ try {
     await button(i === 3 ? "Log in" : "Create account").click();
     await page.waitForURL("**/dashboard/" + role);
     await check("overview", i === 0 ? 390 : 1024, 800);
+    const cookie=(await page.context().cookies()).find(c=>c.name==="aaharsetu");
+    assert(cookie?.httpOnly && cookie.sameSite==="Strict");
+    assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+    await page.reload();
+    await page.getByRole("navigation",{name:"Workspace"}).waitFor();
     if (i === 0) {
+      assert.equal((await page.request.post(url+"api/auth/logout")).status(),403);
+      assert.equal((await page.request.get(url+"api/auth/profile",{headers:{"X-AaharSetu":"web","X-Account":randomUUID()}})).status(),401);
+      assert.equal((await page.request.get(url+"api/auth/profile",{headers:{"X-AaharSetu":"web","Sec-Fetch-Site":"cross-site"}})).status(),403);
       await page.evaluate(() => {
         history.pushState({}, "", "/dashboard/admin");
         dispatchEvent(new PopStateEvent("popstate"));
@@ -102,6 +110,7 @@ try {
     }
     await button("Log out").click();
     await page.waitForURL("**/login");
+    assert(!(await page.context().cookies()).some(c=>c.name==="aaharsetu"));
     assert.equal(await prisma.authSession.count({ where: { user: { email: emails[i] }, revokedAt: null } }), 0);
   }
   await field("email").fill(emails[0]);

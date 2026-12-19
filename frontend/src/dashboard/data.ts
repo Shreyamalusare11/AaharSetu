@@ -71,7 +71,7 @@ export const local = (value: string) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 export const done = (a: Allocation) => a.distributions.find((d) => d.status === "COMPLETED");
-export function api(token: string) {
+export function api(account: string) {
   return async function request<T>(path: string, method = "GET", body?: object, key?: string): Promise<T> {
     const upload = body instanceof File;
     const res = await fetch("/api/" + path, {
@@ -79,7 +79,7 @@ export function api(token: string) {
       signal: AbortSignal.timeout(20000),
       cache: "no-store",
       headers: {
-        Authorization: "Bearer " + token,
+        "X-AaharSetu":"web", "X-Account":account,
         ...(key && { "Idempotency-Key": key }),
         ...(body && { "Content-Type": upload ? body.type : "application/json" }),
       },

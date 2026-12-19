@@ -36,19 +36,21 @@ function Profile({ user, save }: { user: User; save: (body: object) => Promise<v
   </section>;
 }
 
-export default function Workspace({ token, user, profile, save, logout }: {
-  token: string; user: User; profile: boolean; save: (body: object) => Promise<void>; logout: () => Promise<void>;
+export default function Workspace({ account, user, profile, save, logout }: {
+  account: string; user: User; profile: boolean; save: (body: object) => Promise<void>; logout: () => Promise<void>;
 }) {
+  const [logoutError,setLogoutError]=useState("");
   const [leaving, setLeaving] = useState(false);
   const path = home(user.role);
   return <div className="workspace">
     <header className="site"><div className="wrap bar">
       <Brand/>
-      <button className="back" disabled={leaving} onClick={() => { setLeaving(true); void logout(); }}>
+      <button className="back" disabled={leaving} onClick={() => { setLeaving(true); void logout().catch(e=>{setLogoutError(e.message);setLeaving(false);}); }}>
         <LogOut size={18}/>{leaving ? "Logging out…" : "Log out"}
       </button>
     </div></header>
-    {!profile ? <Dashboard token={token} user={user}/> : <div className="wrap layout">
+    {logoutError && <div className="wrap"><Feedback error={logoutError}/></div>}
+    {!profile ? <Dashboard account={account} user={user}/> : <div className="wrap layout">
       <nav aria-label="Workspace">
         <NavLink to={path} end><LayoutDashboard size={19}/>Overview</NavLink>
         <NavLink to="/profile"><UserRound size={19}/>Profile</NavLink>

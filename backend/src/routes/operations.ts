@@ -65,6 +65,20 @@ operations.post("/allocations/:id", async (req, res) => {
   res.set("Cache-Control", "no-store").status("error" in result ? 403 : 200).json(result);
 });
 
+operations.patch("/incidents/:id/close", admin, async (req,res)=>{
+  const id=z.uuid().parse(req.params.id);
+  const {notes}=z.strictObject({notes:z.string().trim().min(5).max(500)}).parse(req.body);
+  await prisma.$transaction(async tx=>{
+    const incident=await tx.incident.findUnique({where:{id}});
+    if(!incident) throw new WorkflowError(404,"Incident not found.");
+    const result=await tx.incident.updateMany({where:{id,status:{in:["OPEN","INVESTIGATING"]}},
+      data:{status:"CLOSED",resolvedAt:new Date(),details:[incident.details,"Closed by "+res.locals.auth.userId+" - "+notes].filter(Boolean).join("\n")}});
+    if(!result.count)throw new WorkflowError(409,"Incident already closed.");
+    await notify(tx,[incident.reporterId],"Incident closed",incident.summary);
+  });
+  res.sendStatus(204);
+});
+
 operations.get("/incidents", admin, async (_req, res) => {
   res.json(await prisma.incident.findMany({ orderBy: { createdAt: "desc" } }));
 });

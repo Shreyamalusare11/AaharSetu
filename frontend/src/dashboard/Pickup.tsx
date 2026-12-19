@@ -4,7 +4,15 @@ import { Feedback } from "../ui";
 import { date, done, useAction, words, type Allocation } from "./data";
 import { Confirm, ShowProof, type Proof } from "./Proof";
 
-export default function Pickup({ item, history, partner=false }: { partner?:boolean; item: Allocation; history: boolean }) {
+export default function Pickup({
+  item,
+  history,
+  partner = false,
+}: {
+  partner?: boolean;
+  item: Allocation;
+  history: boolean;
+}) {
   const { donor, request, run, busy, error } = useAction();
   const [proof, setProof] = useState<Proof>();
   const [success, setSuccess] = useState("");
@@ -12,12 +20,17 @@ export default function Pickup({ item, history, partner=false }: { partner?:bool
   const delivery = item.deliveries[0];
   const recipient = donor ? item.user : food.donor;
   const me = partner ? delivery.partnerId : donor ? food.donorId : item.userId;
-  const targets = partner ? [{id:item.userId,name:item.user.displayName},{id:food.donorId,name:food.donor.displayName}] : [
-    { id: donor ? item.userId : food.donorId, name: recipient.displayName },
-    ...(delivery?.partnerId
-      ? [{ id: delivery.partnerId, name: delivery.partner?.displayName || "Delivery partner" }]
-      : []),
-  ];
+  const targets = partner
+    ? [
+        { id: item.userId, name: item.user.displayName },
+        { id: food.donorId, name: food.donor.displayName },
+      ]
+    : [
+        { id: donor ? item.userId : food.donorId, name: recipient.displayName },
+        ...(delivery?.partnerId
+          ? [{ id: delivery.partnerId, name: delivery.partner?.displayName || "Delivery partner" }]
+          : []),
+      ];
   const stage = delivery?.status;
   const distribution = done(item);
   const blocked = food.rejected
@@ -46,7 +59,8 @@ export default function Pickup({ item, history, partner=false }: { partner?:bool
     });
   }
   const active = !history && !blocked && !distribution && item.status === "ACCEPTED";
-  const issue = !partner && active && delivery?.inspected && (donor ? stage === "ASSIGNED" : stage === "IN_TRANSIT");
+  const issue =
+    !partner && active && delivery?.inspected && (donor ? stage === "ASSIGNED" : stage === "IN_TRANSIT");
   return (
     <article className="card stack">
       <div className="row">
@@ -76,8 +90,12 @@ export default function Pickup({ item, history, partner=false }: { partner?:bool
         </p>
       )}
       {partner && <p>Deliver to {item.user.displayName}</p>}
-      {partner && active && <Locations id={delivery.id}/>}
-      {partner && active && stage==="PICKED_UP" && delivery.inspected && <button className="btn" disabled={busy} onClick={()=>act("TRANSIT")}>Start transit</button>}
+      {partner && active && <Locations id={delivery.id} />}
+      {partner && active && stage === "PICKED_UP" && delivery.inspected && (
+        <button className="btn" disabled={busy} onClick={() => act("TRANSIT")}>
+          Start transit
+        </button>
+      )}
       {distribution && <p>Distribution confirmed {date(distribution.distributedAt)}</p>}
       {active && !partner && !donor && (!delivery || stage === "PENDING") && (
         <div className="tools">
@@ -151,9 +169,19 @@ export default function Pickup({ item, history, partner=false }: { partner?:bool
           {proof && <ShowProof key={proof.expiresAt} proof={proof} />}
         </>
       )}
-      {active && !donor && (partner || delivery?.selfPickup) && (stage==="ASSIGNED" || stage==="IN_TRANSIT") && delivery.inspected && (
-        <Confirm key={stage} dropoff={stage==="IN_TRANSIT"} id={item.id} busy={busy} confirm={(otp) => act("CONFIRM", { otp })} />
-      )}
+      {active &&
+        !donor &&
+        (partner || delivery?.selfPickup) &&
+        (stage === "ASSIGNED" || stage === "IN_TRANSIT") &&
+        delivery.inspected && (
+          <Confirm
+            key={stage}
+            dropoff={stage === "IN_TRANSIT"}
+            id={item.id}
+            busy={busy}
+            confirm={(otp) => act("CONFIRM", { otp })}
+          />
+        )}
       {active && !partner && !donor && delivery?.inspected && stage === "DELIVERED" && (
         <button
           className="btn"

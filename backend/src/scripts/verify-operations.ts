@@ -87,7 +87,12 @@ try {
   const first = await request(donor.token, self, issue);
   await request(stranger.token, self, confirm(first.otp), 403);
   await request(ngo.token, self, { action: "REPORT", severity: "HIGH", summary: "Damaged package" });
-  await request(root, ops + "/incidents");
+  const reports=await request(root, ops + "/incidents");
+  const incident=reports.find((item:{donationId:string;status:string})=>item.donationId===donation.id && item.status==="OPEN");
+  const close=ops+"/incidents/"+incident.id+"/close";
+  await request(ngo.token,close,{notes:"Reviewed report"},403,"PATCH");
+  await request(root,close,{notes:"Reviewed report"},204,"PATCH");
+  await request(root,close,{notes:"Reviewed report"},409,"PATCH");
   await request(ngo.token, self, confirm(first.otp), 409);
   await request(ngo.token, self, inspect, 403);
   await request(root, self, inspect);
