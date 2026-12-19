@@ -34,4 +34,9 @@ export const env = {
   NODE_ENV: nodeEnv,
   PORT: port,
   DATABASE_URL: databaseUrl,
+  JWT_SECRET: process.env.JWT_SECRET ?? "",
 };
+
+if (Buffer.byteLength(env.JWT_SECRET, "utf8") < 32) {
+  throw new Error("JWT_SECRET must contain at least 32 bytes of secret material.");
+}

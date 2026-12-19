@@ -16,18 +16,20 @@ prisma7.config.ts          Prisma CLI configuration
 .env                      Local secrets; ignored by Git
 ```
 
-The frontend uses Vite's `/api` development proxy to reach the backend. The API owns request validation and service logic. Prisma is the relational data-access layer; PostgreSQL 18 is the local database, with PostGIS enabled for future location matching. The current Prisma schema intentionally has no business models.
+The frontend uses Vite's `/api` development proxy to reach the backend. The API owns request validation and service logic. Prisma is the relational data-access layer; PostgreSQL 18 stores the platform records, and PostGIS geography columns plus GiST indexes support future location matching. The schema describes the platform's core records; donation and delivery workflows are not implemented yet.
 
 ## Planned user roles and capabilities
 
-These are product goals, not implemented features:
+The schema and access model provide for these roles:
 
 - **Food donors:** restaurants, grocery stores, caterers, and community kitchens can list surplus food, quantities, pickup windows, and handling details.
 - **Recipient organizations:** NGOs, shelters, and community groups can discover suitable donations and coordinate claims.
 - **Volunteers and delivery partners:** accept pickup or delivery assignments and record handoff status.
 - **Platform administrators:** verify organizations, moderate listings, manage access, and review operational and impact reports.
 
-Planned capabilities include surplus listings, location and suitability matching, reservation and allocation, pickup/delivery coordination, notifications, organization verification, and impact reporting. None of these workflows are implemented in this initialization.
+Public registration accepts Donor, NGO, and Delivery Partner. Organizations start as pending review. Admin accounts cannot be registered through the public API; create development-only accounts through the guarded seed command. Role authorization middleware is available for protected routes. Donation matching, claims, delivery operations, inspection, distribution, and reporting workflows remain unimplemented.
+
+The relational model includes users, organizations, password credentials, revocable auth sessions, donations, NGO requirements, claims, deliveries, inspections, distributions, reviews, incidents, and notifications. Quantity bounds, positive quantities, review target/rating, and incident context are enforced with PostgreSQL CHECK constraints. Location fields use PostGIS `geography(Point, 4326)` and GiST indexes. Prisma treats these geography fields as unsupported optional values; use parameterized raw SQL for spatial reads/writes.
 
 ## Requirements and setup
 
@@ -48,6 +50,7 @@ Set `DATABASE_URL` in `.env` to the local PostgreSQL URL for the machine. Never 
 ```powershell
 npm run db:validate
 npm run db:generate
+npm run db:migrate
 npm run dev
 ```
 
@@ -58,14 +61,21 @@ Useful checks:
 ```powershell
 npm run typecheck
 npm run build
+npm run verify:integration
 npm run dev:frontend
 npm run dev:backend
 ```
 
+`npm run db:migrate` applies committed migrations without dropping or resetting data. Set a random `JWT_SECRET` of at least 32 bytes in `.env`; the existing local secret is already configured. For development seed accounts only, set a temporary 12–72 byte `DEV_SEED_PASSWORD` in the local environment and run `npm run db:seed` while `NODE_ENV=development`. The seed creates deterministic local Donor, NGO, Delivery Partner, and Admin accounts; never run it against production. The seed password is not printed or committed.
+
+## Identity API
+
+The API starts at port 5000. Auth endpoints and request/response examples are documented in [docs/API.md](docs/API.md). Passwords are hashed with bcrypt cost 12, login and registration are rate limited, access JWTs expire after 15 minutes, and logout revokes the backing database session immediately. Send bearer tokens in the `Authorization` header; keep them in memory in browser clients and never put them in URLs or logs. Login errors do not reveal whether an account exists.
+
 ## Development milestones
 
-1. **Foundation:** workspace scripts, environment validation, health endpoint, and database connectivity (current phase).
-2. **Identity and organizations:** account lifecycle, role permissions, and organization verification.
+1. **Foundation and identity:** workspace scripts, relational schema, auth endpoints, role permissions, health endpoint, and database connectivity (current phase).
+2. **Organizations:** verification and organization profile management.
 3. **Donation lifecycle:** listings, eligibility details, availability, and allocation.
 4. **Matching and logistics:** location-aware matching, claims, pickup windows, and delivery handoffs.
 5. **Operations and impact:** notifications, moderation, audit history, and reporting.
