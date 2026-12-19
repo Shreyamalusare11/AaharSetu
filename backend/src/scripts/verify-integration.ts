@@ -9,7 +9,9 @@ import { requireAuth, requireRoles } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 
 app.get("/_verification/admin", requireAuth, requireRoles("ADMIN"), (_request, response) => response.json({ allowed: true }));
+app.get("/_verification/donor", requireAuth, requireRoles("DONOR"), (_request, response) => response.json({ allowed: true }));
 app.get("/_verification/ngo", requireAuth, requireRoles("NGO"), (_request, response) => response.json({ allowed: true }));
+app.get("/_verification/partner", requireAuth, requireRoles("DELIVERY_PARTNER"), (_request, response) => response.json({ allowed: true }));
 
 const server = createServer(app);
 const key = new TextEncoder().encode(env.JWT_SECRET);
@@ -19,6 +21,8 @@ const password = `${randomUUID()}Aa!`;
 let userId: string | undefined;
 let organizationId: string | undefined;
 let adminId: string | undefined;
+const testUserIds: string[] = [];
+const testOrganizationIds: string[] = [];
 let address = "";
 
 function assertStatus(response: Response, expected: number, name: string) {
@@ -55,6 +59,8 @@ try {
   const registered = await registration.json() as { user: { id: string; organization: { id: string } }; accessToken: string };
   userId = registered.user.id;
   organizationId = registered.user.organization.id;
+  testUserIds.push(userId);
+  testOrganizationIds.push(organizationId);
   assert(!JSON.stringify(registered).includes("passwordHash"), "Registration response must not include credential hashes");
 
   const duplicate = await request("/api/auth/register", {
@@ -87,6 +93,27 @@ try {
   assertStatus(forbiddenNgo, 403, "donor denied NGO-only route");
   const forbiddenAdmin = await request("/_verification/admin", { headers: profileHeaders });
   assertStatus(forbiddenAdmin, 403, "donor denied admin-only route");
+  assertStatus(await request("/_verification/donor", { headers: profileHeaders }), 200, "donor allowed on donor route");
+
+  for (const roleCase of [
+    { role: "NGO", endpoint: "/_verification/ngo", name: "NGO" },
+    { role: "DELIVERY_PARTNER", endpoint: "/_verification/partner", name: "delivery partner" },
+  ]) {
+    const roleRegistration = await request("/api/auth/register", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: `verify-${roleCase.role.toLowerCase()}-${nonce}@example.test`, password,
+        displayName: `Integration ${roleCase.name}`, organizationName: `Temporary ${roleCase.name}`, role: roleCase.role,
+      }),
+    });
+    assertStatus(roleRegistration, 201, `${roleCase.name} registration`);
+    const roleAccount = await roleRegistration.json() as { user: { id: string; organization: { id: string } }; accessToken: string };
+    testUserIds.push(roleAccount.user.id);
+    testOrganizationIds.push(roleAccount.user.organization.id);
+    const roleHeaders = { authorization: `Bearer ${roleAccount.accessToken}` };
+    assertStatus(await request(roleCase.endpoint, { headers: roleHeaders }), 200, `${roleCase.name} allowed on its role route`);
+    assertStatus(await request("/_verification/admin", { headers: roleHeaders }), 403, `${roleCase.name} denied admin route`);
+  }
 
   const invalidDonationId = randomUUID();
   let constraintRejected = false;
@@ -137,8 +164,10 @@ try {
 
   console.log("PASS: database health, registration/admin signup guard, bcrypt login, profile read/update, role permissions, auth rate limiting, logout revocation, PostgreSQL constraints, and transaction rollback.");
 } finally {
-  if (userId) await prisma.user.deleteMany({ where: { id: userId } });
-  if (organizationId) await prisma.organization.deleteMany({ where: { id: organizationId } });
+  const userIds = [...new Set([...testUserIds, ...(userId ? [userId] : [])])];
+  const organizationIds = [...new Set([...testOrganizationIds, ...(organizationId ? [organizationId] : [])])];
+  if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  if (organizationIds.length) await prisma.organization.deleteMany({ where: { id: { in: organizationIds } } });
   if (adminId) await prisma.user.deleteMany({ where: { id: adminId } });
   await prisma.$disconnect();
   await new Promise<void>((resolve) => server.close(() => resolve()));
