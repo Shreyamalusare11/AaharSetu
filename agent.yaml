@@ -1,0 +1,35 @@
+name: AaharSetu
+repository_type: npm-workspaces-monorepo
+phase: foundation
+
+workspaces:
+  frontend:
+    path: frontend
+    stack: [React, Vite, TypeScript, Tailwind CSS]
+  backend:
+    path: backend
+    stack: [Node.js, Express, TypeScript, Prisma]
+
+database:
+  engine: PostgreSQL
+  extension: PostGIS
+  database_name: aaharsetu_db
+  application_role: aaharsetu_app
+  credentials_file: .env
+
+commands:
+  install: npm install
+  development: npm run dev
+  frontend: npm run dev:frontend
+  backend: npm run dev:backend
+  typecheck: npm run typecheck
+  build: npm run build
+  validate_database_schema: npm run db:validate
+  generate_prisma_client: npm run db:generate
+
+conventions:
+  typescript_strict: true
+  module_system: ESM
+  validate_environment_at_startup: true
+  keep_secrets_out_of_git: true
+  avoid_business_features_until_requested: true

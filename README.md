@@ -1,27 +1,81 @@
 # AaharSetu
 
-This repository currently contains the PostgreSQL and Prisma environment baseline. It has no application features or domain models yet.
+AaharSetu is a food rescue and redistribution platform. This repository is an npm-workspaces monorepo with a React/Vite frontend, an Express/TypeScript API, and PostgreSQL accessed through Prisma.
 
-## Database stack
+## Architecture
 
-- PostgreSQL 18 with PostGIS enabled
-- Dedicated non-superuser role: `aaharsetu_app`
-- Database: `aaharsetu_db`
-- Prisma ORM 7 with the PostgreSQL driver adapter
+```text
+frontend/                 React, Vite, TypeScript, Tailwind CSS
+  src/                    App shell, UI components, styles
+backend/                  Express API and server-side modules
+  src/config/              Validated runtime environment
+  src/routes/              HTTP route modules
+  src/lib/                 Backend infrastructure, including Prisma
+prisma/                    Prisma schema and migration history
+prisma7.config.ts          Prisma CLI configuration
+.env                      Local secrets; ignored by Git
+```
 
-`DATABASE_URL` is stored in the ignored `.env` file. For a fresh checkout, copy `.env.example` to `.env` and set a URL for the local PostgreSQL instance. Never commit `.env` or paste its values into logs or chat.
+The frontend uses Vite's `/api` development proxy to reach the backend. The API owns request validation and service logic. Prisma is the relational data-access layer; PostgreSQL 18 is the local database, with PostGIS enabled for future location matching. The current Prisma schema intentionally has no business models.
 
-## Setup and checks
+## Planned user roles and capabilities
+
+These are product goals, not implemented features:
+
+- **Food donors:** restaurants, grocery stores, caterers, and community kitchens can list surplus food, quantities, pickup windows, and handling details.
+- **Recipient organizations:** NGOs, shelters, and community groups can discover suitable donations and coordinate claims.
+- **Volunteers and delivery partners:** accept pickup or delivery assignments and record handoff status.
+- **Platform administrators:** verify organizations, moderate listings, manage access, and review operational and impact reports.
+
+Planned capabilities include surplus listings, location and suitability matching, reservation and allocation, pickup/delivery coordination, notifications, organization verification, and impact reporting. None of these workflows are implemented in this initialization.
+
+## Requirements and setup
+
+- Node.js 26 LTS (the current environment uses 26.15.1) and npm 11+
+- PostgreSQL 18 with PostGIS
+
+The local `aaharsetu_db` database and dedicated non-superuser role `aaharsetu_app` are configured. Keep PostgreSQL reachable from the Windows host context; restricted command sandboxes may not reach host `localhost`.
+
+In PowerShell from the repository root:
 
 ```powershell
 npm install
-npm run db:validate
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-To verify a connection through the Prisma CLI in PowerShell:
+Set `DATABASE_URL` in `.env` to the local PostgreSQL URL for the machine. Never commit `.env` or include its contents in logs, screenshots, or chat.
 
 ```powershell
-'SELECT 1;' | & '.\node_modules\.bin\prisma.cmd' db execute --stdin --config .\prisma7.config.ts
+npm run db:validate
+npm run db:generate
+npm run dev
 ```
 
-The Prisma schema intentionally contains no application models. Add domain models and migrations after the application work is approved; then generate the Prisma Client.
+The frontend runs at `http://localhost:5173`; the API listens at `http://localhost:5000`. `GET /api/health` returns HTTP 200 when the API can query PostgreSQL and HTTP 503 when the database is unavailable. It is available directly at `http://localhost:5000/api/health` and through Vite at `http://localhost:5173/api/health`.
+
+Useful checks:
+
+```powershell
+npm run typecheck
+npm run build
+npm run dev:frontend
+npm run dev:backend
+```
+
+## Development milestones
+
+1. **Foundation:** workspace scripts, environment validation, health endpoint, and database connectivity (current phase).
+2. **Identity and organizations:** account lifecycle, role permissions, and organization verification.
+3. **Donation lifecycle:** listings, eligibility details, availability, and allocation.
+4. **Matching and logistics:** location-aware matching, claims, pickup windows, and delivery handoffs.
+5. **Operations and impact:** notifications, moderation, audit history, and reporting.
+
+## Coding conventions
+
+- Keep TypeScript strict and prefer small modules with one responsibility.
+- Keep HTTP route wiring in `backend/src/routes`; move domain behavior into service modules as features are approved.
+- Validate environment and request input at system boundaries. Return safe error messages; never expose credentials or raw database errors.
+- Keep UI components and page-level orchestration under `frontend/src`; call the API through `/api` rather than embedding backend URLs.
+- Treat the Prisma schema and committed migrations as the database contract. Use migrations for schema changes; never reset or drop a database as routine setup.
+- Keep secrets in ignored `.env`; put placeholders only in `.env.example`.
+- Add tests with feature work and run the affected workspace typecheck/build before committing.

@@ -3,21 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
   "scripts": {
-    "db:validate": "prisma validate --config prisma7.config.ts"
-  },
-  "dependencies": {
-    "@prisma/adapter-pg": "7.10.1",
-    "@prisma/client": "7.10.1",
-    "dotenv": "18.0.10",
-    "pg": "8.23.1"
+    "dev": "concurrently -k -n backend,frontend \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:backend": "npm run dev --workspace @aaharsetu/backend",
+    "dev:frontend": "npm run dev --workspace @aaharsetu/frontend",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:validate": "prisma validate --config prisma7.config.ts",
+    "db:generate": "prisma generate --config prisma7.config.ts"
   },
   "devDependencies": {
-    "prisma": "7.10.1"
+    "concurrently": "^9.2.5",
+    "dotenv": "18.0.10",
+    "prisma": "7.10.1",
+    "typescript": "^7.1.2"
   },
   "allowScripts": {
     "prisma@7.10.1": true,
-    "@prisma/engines@7.10.1": true
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true
   },
   "overrides": {
     "effect": "3.22.1"
