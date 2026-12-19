@@ -31,7 +31,23 @@ if (!["postgres:", "postgresql:"].includes(parsedDatabaseUrl.protocol)) {
   throw new Error("DATABASE_URL must use the PostgreSQL protocol.");
 }
 
+const production=nodeEnv==="production";
+const clientUrl=process.env.CLIENT_URL || "";
+const trustProxy=Number(process.env.TRUST_PROXY_HOPS ?? 0);
+if (!Number.isInteger(trustProxy) || trustProxy<0 || trustProxy>5) throw new Error("Invalid TRUST_PROXY_HOPS.");
+if(production){
+  let origin:URL;
+  try { origin=new URL(clientUrl); } catch { throw new Error("CLIENT_URL is required."); }
+  if(origin.protocol!=="https:" || clientUrl!==origin.origin) throw new Error("CLIENT_URL must be an HTTPS origin.");
+  if(!["localhost","127.0.0.1","[::1]"].includes(parsedDatabaseUrl.hostname) && parsedDatabaseUrl.searchParams.get("sslmode")!=="verify-full")
+    throw new Error("Remote production database requires sslmode=verify-full.");
+  if(/REPLACE|CHANGE_ME/i.test(process.env.JWT_SECRET??"")) throw new Error("Replace the placeholder JWT secret.");
+}
+
 export const env = {
+  CLIENT_URL:clientUrl,
+  TRUST_PROXY_HOPS:trustProxy,
+  HOST:production?"0.0.0.0":"127.0.0.1",
   NODE_ENV: nodeEnv,
   PORT: port,
   DATABASE_URL: databaseUrl,

@@ -1,4 +1,5 @@
-import Admin from "./Admin";
+import {lazy} from "react";
+const Admin=lazy(()=>import("./Admin"));
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -230,9 +231,10 @@ export default function Dashboard({ account, user }: { account: string; user: Us
     async function load() {
       const [notices, allocations, donorData, requirements] = await Promise.all([
         request<Notice[]>("operations/notifications"),
-        verified ? request<Allocation[]>("operations/allocations?history=1") : [],
-        verified && donor ? request<Summary>("donations") : undefined,
-        verified && !admin && !partner && !donor
+        verified && (["history","pickups","incidents"].includes(tab) || (tab==="overview"&&!admin))
+          ? request<Allocation[]>("operations/allocations"+(tab==="history"||tab==="overview"?"?history=1":"")) : [],
+        verified && donor && ["list","overview"].includes(tab) ? request<Summary>("donations") : undefined,
+        verified && !admin && !partner && !donor && ["list","overview","discover"].includes(tab)
           ? request<{ requirements: Need[] }>("requirements")
           : undefined,
       ]);
@@ -256,7 +258,7 @@ export default function Dashboard({ account, user }: { account: string; user: Us
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [tick, verified, request, donor, partner, admin]);
+  }, [tick, verified, request, donor, partner, admin, tab]);
   const pending =
     data?.allocations.filter(
       (a) => a.status === "ACCEPTED" && !done(a) && (!partner || a.deliveries[0]?.status !== "DELIVERED"),

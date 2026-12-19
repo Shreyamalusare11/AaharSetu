@@ -15,8 +15,9 @@ requirementsRouter.get("/", async (_request, response) => {
   const requirements = await prisma.nGORequirement.findMany({ where: { organizationId: actor.organizationId }, orderBy: { createdAt: "desc" }, take: 100 });
   const points = await prisma.$queryRaw<{ id: string; latitude: number; longitude: number }[]>`
     SELECT id, ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude
-    FROM "NGORequirement" WHERE "organizationId" = ${actor.organizationId}::uuid AND location IS NOT NULL`;
-  response.json({ requirements: requirements.map(r => ({ ...r, location: points.find(p => p.id === r.id) })) });
+    FROM "NGORequirement" WHERE "organizationId" = ${actor.organizationId}::uuid AND location IS NOT NULL ORDER BY "createdAt" DESC LIMIT 100`;
+  const locations=new Map(points.map(point=>[point.id,point]));
+  response.json({ requirements: requirements.map(r => ({ ...r, location: locations.get(r.id) })) });
 });
 
 requirementsRouter.post("/", async (request, response) => {

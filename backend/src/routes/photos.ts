@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { prisma } from "../lib/prisma.js";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
@@ -9,8 +9,14 @@ import { requireAuth, requireRoles } from "../middleware/auth.js";
 
 const directory = new URL("../../uploads/", import.meta.url);
 export const photos = express.Router();
-photos.get("/:name", (req, res) => {
+photos.get("/:name", async (req, res) => {
   if (!/^[a-f0-9-]{36}\.webp$/.test(req.params.name)) return void res.sendStatus(404);
+  const id=req.params.name.slice(0,-5);
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return void res.sendStatus(404);
+  const stored=await prisma.donationPhoto.findUnique({where:{id},select:{bytes:true}});
+  res.set("Cache-Control","public, max-age=86400");
+  if(stored) return void res.type("image/webp").send(Buffer.from(stored.bytes));
+  // Older local installations used opaque filenames under backend/uploads.
   res
     .set("X-Content-Type-Options", "nosniff")
     .sendFile(req.params.name, { root: fileURLToPath(directory) }, (error) => {
@@ -41,9 +47,9 @@ photos.post(
     } catch {
       return void res.status(400).json({ error: "Use a valid JPEG, PNG or WebP up to 24 megapixels." });
     }
-    const name = randomUUID() + ".webp";
-    await mkdir(directory, { recursive: true });
-    await writeFile(new URL(name, directory), bytes, { flag: "wx" });
+    const id=randomUUID();
+    await prisma.donationPhoto.create({data:{id,bytes:new Uint8Array(bytes)},select:{id:true}});
+    const name=id+".webp";
     const url = "/api/photos/" + name;
     res.location(url).status(201).json({ url });
   },

@@ -241,6 +241,7 @@ model FoodDonation {
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @db.Timestamptz(6)
   @@index([donorId, status])
+  @@index([donorId, createdAt])
   @@index([status, expiresAt])
   @@index([category, status])
   @@index([pickupLocation], type: Gist)
@@ -262,6 +263,7 @@ model NGORequirement {
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @db.Timestamptz(6)
   @@index([organizationId, status])
+  @@index([organizationId, createdAt])
   @@index([category, status, neededBy])
   @@index([location], type: Gist)
 }
@@ -284,6 +286,7 @@ model Claim {
   updatedAt     DateTime @updatedAt @db.Timestamptz(6)
   @@index([donationId, status])
   @@index([userId, status])
+  @@index([userId, createdAt])
   @@index([requirementId, status])
   @@unique([userId, idempotencyKey])
 }
@@ -403,4 +406,11 @@ model Notification {
   readAt    DateTime? @db.Timestamptz(6)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   @@index([userId, status, createdAt])
+  @@index([userId, createdAt])
+}
+
+model DonationPhoto {
+  id        String @id @default(uuid()) @db.Uuid
+  bytes     Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
 }

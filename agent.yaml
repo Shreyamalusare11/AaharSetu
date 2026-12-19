@@ -1,6 +1,6 @@
 name: AaharSetu
 repository_type: npm-workspaces-monorepo
-phase: foundation
+phase: deployment_preparation
 
 workspaces:
   frontend:
@@ -18,7 +18,7 @@ database:
   credentials_file: .env
 
 commands:
-  install: npm install
+  install: npm ci
   development: npm run dev
   frontend: npm run dev:frontend
   backend: npm run dev:backend
@@ -27,9 +27,24 @@ commands:
   validate_database_schema: npm run db:validate
   generate_prisma_client: npm run db:generate
 
+  production_start: npm start
+  test_auth: npm run verify:integration
+  test_claims: npm run verify:donations
+  test_operations: npm run verify:operations
+  test_browser: npm run verify:ui
+  test_production: npm run verify:production
+
+roles: [DONOR, NGO, DELIVERY_PARTNER, ADMIN]
+deployment:
+  guide: docs/DEPLOYMENT.md
+  web_session: same_origin_http_only_cookie
+  uploads: postgresql
+  push_or_publish_requires_approval: true
+
 conventions:
   typescript_strict: true
   module_system: ESM
   validate_environment_at_startup: true
   keep_secrets_out_of_git: true
-  avoid_business_features_until_requested: true
+  require_physical_inspection: true
+  use_development_database_for_tests: true

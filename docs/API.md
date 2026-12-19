@@ -10,6 +10,12 @@ Returns `200 { "status": "ok", "database": "connected" }` when PostgreSQL respon
 
 ## Authentication
 
+Browser clients send X-AaharSetu: web on same-origin requests. Login and registration return the user and expiresIn and set a 15-minute HttpOnly, SameSite=Strict cookie. The production cookie uses the __Host- prefix, Secure and path /. Local development scopes its cookie to /api. The browser never receives a token in the JSON body. X-Account carries the current user ID on authenticated requests so a stale tab cannot mutate a different account after another login. Cookie calls without the application header or with a conflicting fetch site are rejected. Authenticated responses are not cacheable.
+
+GET /auth/session returns 204 without a cookie, 401 for an expired or revoked cookie, or 200 with the current safe user profile and remaining expiresIn seconds. Reload does not renew expiry. POST /auth/logout revokes the session and clears the browser cookie.
+
+The bearer examples below describe the alternative native client contract. Omit the web header for bearer login. Keep the token in protected platform storage, never URLs. Both modes use the same authorization and revocation checks.
+
 Registration and login allow at most 10 requests per client IP per 15 minutes. Authentication errors never include password hashes, SQL details, or connection information. Public registration supports `DONOR`, `NGO`, and `DELIVERY_PARTNER`. `ADMIN` is rejected and can only be provisioned through the development-only seed process or a trusted operator process.
 
 ### `POST /auth/register`
@@ -37,15 +43,15 @@ Success returns `200` with a safe profile and a 15-minute bearer access token. I
 
 ### `POST /auth/logout`
 
-Requires `Authorization: Bearer <accessToken>`. Returns `204` and revokes the current database session; subsequent use of that token returns `401`.
+Requires the browser session or `Authorization: Bearer <accessToken>`. Returns `204` and revokes the current database session; subsequent use of that token returns `401`.
 
 ### `GET /auth/profile`
 
-Requires a bearer token. Returns the authenticated user's profile and organization summary.
+Requires the browser session or a bearer token. Returns the authenticated user's profile and organization summary.
 
 ### `PATCH /auth/profile`
 
-Requires a bearer token. Accepts one or more of `displayName`, `phone`, and `avatarUrl`; unknown fields are rejected. Role, email, organization ownership, and status cannot be changed through this endpoint.
+Requires the browser session or a bearer token. Accepts one or more of `displayName`, `phone`, and `avatarUrl`; unknown fields are rejected. Role, email, organization ownership, and status cannot be changed through this endpoint.
 
 ## Authorization conventions
 
@@ -69,7 +75,7 @@ Use bearer authentication and a verified organization of the corresponding type.
 
 ## Phase 05 operations
 
-Prefix every path below with `/api/operations`. Send a bearer token. Invalid input returns 400, missing authentication 401, forbidden actions or incorrect codes 403, missing or inaccessible records 404 and state conflicts or duplicates 409.
+Prefix every path below with `/api/operations`. Use the browser session or send a bearer token. Invalid input returns 400, missing authentication 401, forbidden actions or incorrect codes 403, missing or inaccessible records 404 and state conflicts or duplicates 409.
 
 ### Admin review and tracking
 
@@ -116,3 +122,9 @@ GET /analytics is admin-only. donatedMeals sums posted SERVINGS excluding drafts
 - GET /api/requirements includes the saved location coordinates. Radius and category filters on /api/matching/requirements/:id/donations use the requirement location.
 - GET /api/operations/allocations?history=1 includes cancelled and accepted claims scoped to the caller, with participant names, claim times, delivery records, inspections, reviews and distributions. The default remains accepted only.
 - POST /api/operations/allocations/:claimId accepts action REQUEST_DELIVERY. The claimant may change a pending request to SELF_PICKUP or cancel the claim before assignment. Assignment reuses the pending delivery. Duplicate requests return 409. Claim creation and cancellation notify the donor.
+
+## Administrator incident closure
+
+PATCH /operations/incidents/:id/close takes JSON with notes (5?500 characters). Admin only. Records the decision and reviewer, notifies the reporter and returns 204. Already closed incidents return 409. This action cannot approve a donation, release a safety hold or override a permanent rejection.
+
+New WebP photo uploads persist in PostgreSQL. Legacy opaque filenames remain readable from the local uploads directory. The API never caches authenticated requests in the PWA.

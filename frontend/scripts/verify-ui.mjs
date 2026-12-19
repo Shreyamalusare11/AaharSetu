@@ -1,5 +1,5 @@
 import { dashboardFlow } from "./dashboard-flow.mjs";
-import { unlink } from "node:fs/promises";
+
 const photos = new Set();
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -145,7 +145,7 @@ try {
     });
     for(const url of photos) {
       assert.match(url,/^\/api\/photos\/[a-f0-9-]{36}\.webp$/);
-      await unlink(new URL("../../backend/uploads/"+url.split("/").pop(),import.meta.url));
+      await prisma.donationPhoto.delete({where:{id:url.split("/").pop().slice(0,-5)}});
     }
   } finally { await prisma.$disconnect(); }
 }

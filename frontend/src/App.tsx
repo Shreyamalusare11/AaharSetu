@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { auth, AuthError, home, type Session, type User } from "./auth";
 import Landing from "./Landing";
 import Access from "./Access";
-import Workspace from "./Workspace";
+const Workspace=lazy(()=>import("./Workspace"));
 
 function Pages() {
   const { pathname } = useLocation();
@@ -131,7 +131,7 @@ function Pages() {
       <a href="#main" className="skip">
         Skip to content
       </a>
-      <Routes>
+      <Suspense fallback={<p role="status" className="wrap py-12">Loading workspace...</p>}><Routes>
         <Route path="/" element={<Landing dashboard={dashboard || undefined} />} />
         <Route
           path="/login"
@@ -152,7 +152,7 @@ function Pages() {
         <Route path="/dashboard/*" element={protectedPage} />
         <Route path="/profile" element={protectedPage} />
         <Route path="*" element={<Navigate replace to="/" />} />
-      </Routes>
+      </Routes></Suspense>
     </>
   );
 }

@@ -18,7 +18,7 @@ prisma7.config.ts          Prisma CLI configuration
 
 The frontend uses Vite's `/api` development proxy to reach the backend. The API owns request validation and service logic. Prisma is the relational data-access layer; PostgreSQL 18 stores the platform records, and PostGIS geography columns plus GiST indexes support NGO matching. See [API documentation](docs/API.md) for Phase 04 and Phase 05.
 
-## Planned user roles and capabilities
+## User roles and capabilities
 
 The schema and access model provide for these roles:
 
@@ -33,10 +33,10 @@ The relational model includes users, organizations, password credentials, revoca
 
 ## Requirements and setup
 
-- Node.js 26 LTS (the current environment uses 26.15.1) and npm 11+
+- Node.js 26 (the current environment uses 26.15.1) and npm 11+
 - PostgreSQL 18 with PostGIS
 
-The local `aaharsetu_db` database and dedicated non-superuser role `aaharsetu_app` are configured. Keep PostgreSQL reachable from the Windows host context; restricted command sandboxes may not reach host `localhost`.
+Local development uses the `aaharsetu_db` database and dedicated non-superuser role `aaharsetu_app`. Keep PostgreSQL reachable from the Windows host context; restricted command sandboxes may not reach host `localhost`.
 
 In PowerShell from the repository root:
 
@@ -45,7 +45,7 @@ npm install
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Set `DATABASE_URL` in `.env` to the local PostgreSQL URL for the machine. Never commit `.env` or include its contents in logs, screenshots, or chat.
+Set a random JWT_SECRET of at least 32 bytes and set `DATABASE_URL` in `.env` to the local PostgreSQL URL for the machine. Never commit `.env` or include its contents in logs, screenshots, or chat.
 
 ```powershell
 npm run db:validate
@@ -64,15 +64,17 @@ npm run build
 npm run verify:integration
 npm run verify:donations
 npm run verify:operations
+npm run verify:ui
+npm run verify:production
 npm run dev:frontend
 npm run dev:backend
 ```
 
-`npm run db:migrate` applies committed migrations without dropping or resetting data. Set a random `JWT_SECRET` of at least 32 bytes in `.env`; the existing local secret is already configured. For development seed accounts only, set a temporary 12–72 byte `DEV_SEED_PASSWORD` in the local environment and run `npm run db:seed` while `NODE_ENV=development`. The seed creates deterministic local Donor, NGO, Delivery Partner, and Admin accounts; never run it against production. The seed password is not printed or committed.
+`npm run db:migrate` applies committed migrations without dropping or resetting data. Set a random `JWT_SECRET` of at least 32 bytes in `.env`; use a separate secret for each environment. For development seed accounts only, set a temporary 12–72 byte `DEV_SEED_PASSWORD` in the local environment and run `npm run db:seed` while `NODE_ENV=development`. The seed creates deterministic local Donor, NGO, Delivery Partner, and Admin accounts; never run it against production. The seed password is not printed or committed.
 
 ## Identity API
 
-The API starts at port 5000. Auth endpoints and request/response examples are documented in [docs/API.md](docs/API.md). Passwords are hashed with bcrypt cost 12, login and registration are rate limited, access JWTs expire after 15 minutes, and logout revokes the backing database session immediately. Send bearer tokens in the `Authorization` header; keep them in memory in browser clients and never put them in URLs or logs. Login errors do not reveal whether an account exists.
+The API starts at port 5000. Auth endpoints and request/response examples are documented in [docs/API.md](docs/API.md). Passwords are hashed with bcrypt cost 12, login and registration are rate limited, access JWTs expire after 15 minutes, and logout revokes the backing database session immediately. Web sessions use HttpOnly cookies. Native clients can still use bearer authentication. Login errors do not reveal whether an account exists.
 
 ## Phase 05 backend
 
@@ -84,7 +86,7 @@ Admins manually check organization credentials. The assigned collector or an adm
 
 Start both workspaces with `npm run dev` and open the local Vite URL. The landing page, login and registration live at `/`, `/login` and `/register`. Public registration supports Donor, NGO and Delivery Partner. Existing admins use the same login page. The API role determines the protected overview route under `/dashboard/` (donor, ngo, delivery-partner or admin). The overview shows account and organization details. `/profile` edits the name, phone and image URL. Verified Donor and NGO accounts also have the Phase 07 workflows below.
 
-Session tokens stay in React memory for the API session lifetime. Reloading or opening a separate tab requires signing in again. The client checks the profile while visible and on tab return. Logout calls the server revocation endpoint. Keep API authorization checks in place. When hosting the SPA, serve index.html for non-API browser routes and forward /api to Express.
+Browser sessions survive reloads and tab changes until expiry or revocation. No authentication token is stored in JavaScript-accessible storage. The client checks the profile while visible and on tab return. Logout calls the server revocation endpoint. Keep API authorization checks in place. When hosting the SPA, serve index.html for non-API browser routes and forward /api to Express.
 
 Tailwind theme tokens, responsive layouts and focus styles live in frontend/src/styles.css. The original mark and food rescue illustration are served locally, as are DM Sans and Fraunces. Shared controls live in frontend/src/ui.tsx.
 
@@ -97,9 +99,15 @@ Use a verified organization account for each role. Pending accounts can view rev
 - Donors publish food with photos, classification, storage, pickup coordinates, local preparation and deadline times and declarations. Donations lists the latest 100 listings. Meal impact totals cover all servings for the signed-in donor. Other units remain separate.
 - NGOs create or edit a requirement with coordinates or browser geolocation. Discover searches from that requirement within 1?100 km and shows matching food and available quantities. A claim reserves the exact requested amount or returns a conflict. Availability polls every five seconds while visible and refreshes after operations. PostgreSQL locks decide competing allocations.
 - In Pickups, choose self-pickup or request an admin-assigned delivery. A request stays pending until assigned. For self-pickup, physically inspect the food before recording a decision. The donor issues a short-lived code. The NGO can photograph the QR with a supported mobile browser or enter the eight digits. QR decoding stays in the browser. Confirm distribution only after the whole allocation is distributed. Completed records and ratings are in History.
-- Photos are public by opaque URL. Use only food images suitable for public sharing. The server converts them to WebP and stores them under ignored backend/uploads. Use persistent storage for that directory. Files are retained independently of listings, including abandoned uploads. Plan storage monitoring and retention before deployment. No third-party storage or geocoding service is required.
+- Photos are public by opaque URL. Use only food images suitable for public sharing. The server converts them to WebP in PostgreSQL. Keep legacy backend/uploads files for older listings. Monitor storage and plan a reviewed policy for unreferenced photos. No third-party storage or geocoding service is required.
 
-Run `npm run verify:ui` with Chrome and a development database. The suite creates isolated accounts, verifies their organizations in the fixture, uploads the project illustration, checks PostGIS discovery, a stale capacity conflict, partial allocation, inspection, QR confirmation, distribution, impact and feedback. It removes its own database fixtures and uploaded photo. Run `npm run verify:operations` for pending delivery assignment, partner handovers and safety restrictions. The admin and partner dashboard interfaces remain separate work.
+Run `npm run verify:ui` with Chrome and a development database. The suite creates isolated accounts, verifies their organizations in the fixture, uploads the project illustration, checks PostGIS discovery, a stale capacity conflict, partial allocation, inspection, QR confirmation, distribution, impact and feedback. It removes its own database fixtures and uploaded photo. Run `npm run verify:operations` for pending delivery assignment, partner handovers and safety restrictions. The browser suite also exercises administrator approval, assignment and partner pickup and delivery.
+
+## Administration, delivery and release checks
+
+Administrators review registration references manually, approve or suspend organizations, assign verified partners and review safety reports. Closing an incident leaves the hold intact. Physical reinspection is required for release. The analytics overview uses database totals. Partners can view their assignments and route coordinates, inspect batches, confirm pickup, start transit and confirm delivery using a second code. History, ratings and notifications are account-scoped.
+
+Use separate browser profiles to exercise different roles. The production build includes an install manifest, icons and a service worker with a static offline fallback. Transactions require connectivity. Follow [deployment and Android preparation](docs/DEPLOYMENT.md) for hosting, secure cookies, PostgreSQL, production checks and release limitations.
 
 ## Development milestones
 

@@ -2,13 +2,14 @@ import { app } from "./app.js";
 import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
 
-const server = app.listen(env.PORT, "127.0.0.1", () => {
-  console.log(`AaharSetu API listening on http://127.0.0.1:${env.PORT}`);
+const server = app.listen(env.PORT, env.HOST, () => {
+  console.log(`AaharSetu API listening on port ${env.PORT}`);
 });
 
 const shutdown = () => {
-  server.close(() => {
-    void prisma.$disconnect().finally(() => process.exit(0));
+  server.close(error => {
+    if (error) process.exitCode = 1;
+    void prisma.$disconnect().catch(() => { process.exitCode = 1; });
   });
 };
 
