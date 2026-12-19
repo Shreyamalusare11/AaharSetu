@@ -8,6 +8,7 @@ import type { AuthContext } from "../middleware/auth.js";
 
 const notes = z.string().trim().min(5).max(500);
 export const actionSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("REQUEST_DELIVERY") }),
   z.strictObject({ action: z.literal("SELF_PICKUP") }),
   z.strictObject({ action: z.literal("ASSIGN"), partnerId: z.uuid() }),
   z.strictObject({ action: z.literal("INSPECT"), physical: z.literal(true), notes,
@@ -77,7 +78,7 @@ export function operate(actor: AuthContext, id: string, input: z.infer<typeof ac
     }
 
     if (input.action === "ASSIGN") authorize(admin);
-    if (input.action === "SELF_PICKUP") authorize(ngo);
+    if (input.action === "REQUEST_DELIVERY" || input.action === "SELF_PICKUP") authorize(ngo);
     const users = await tx.user.findMany({ where: { id: { in: participants }, status: "ACTIVE" },
       select: { id: true, role: true, organization: { select: { status: true, type: true } } } });
     authorize(participants.every((uid, i) => users.some(u => u.id === uid && u.role === ["DONOR","NGO","DELIVERY_PARTNER"][i]
@@ -93,18 +94,25 @@ export function operate(actor: AuthContext, id: string, input: z.infer<typeof ac
     check(!food.rejected && ["AVAILABLE","RESERVED"].includes(food.status));
     if (input.action !== "INSPECT") check(!food.safetyHold);
     const eligible = () => check(!validateDonationDates(food) && food.safetyDeclarationAccepted && food.allergenDeclarationAccepted);
-    if (input.action === "SELF_PICKUP" || input.action === "ASSIGN") {
+    if (input.action === "REQUEST_DELIVERY" || input.action === "SELF_PICKUP" || input.action === "ASSIGN") {
       eligible();
-      check(!delivery);
-      const created = await tx.delivery.create({ data: { donationId, claimId: id, status: "ASSIGNED",
-        selfPickup: input.action === "SELF_PICKUP", partnerId: partner } });
+      const pending = input.action === "REQUEST_DELIVERY";
+      check(!delivery || (delivery.status === "PENDING" && !pending));
+      const data = { selfPickup: input.action === "SELF_PICKUP", partnerId: partner,
+        status: pending ? "PENDING" as const : "ASSIGNED" as const };
+      const created = delivery ? await tx.delivery.update({ where: { id: delivery.id }, data }) :
+        await tx.delivery.create({ data: { donationId, claimId: id, ...data } });
       const copied = await tx.$executeRaw`
         UPDATE "Delivery" SET "pickupLocation" = d."pickupLocation", "dropoffLocation" = r.location
         FROM "FoodDonation" d, "NGORequirement" r
         WHERE "Delivery".id = ${created.id}::uuid AND d.id = ${donationId}::uuid
           AND r.id = ${claim.requirementId}::uuid AND r.location IS NOT NULL AND d."pickupLocation" IS NOT NULL`;
       check(copied === 1);
-      await announce("Pickup assigned");
+      await announce(pending ? "Delivery requested" : "Pickup assigned");
+      if (pending) {
+        const admins = await tx.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { id: true } });
+        if (admins.length) await notify(tx, admins.map(a => a.id), "Delivery requested", "Claim " + id);
+      }
       return { deliveryId: created.id, status: created.status };
     }
     const collector = delivery?.selfPickup ? claim.userId : delivery?.partnerId;

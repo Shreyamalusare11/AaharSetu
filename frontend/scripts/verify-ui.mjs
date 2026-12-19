@@ -1,3 +1,6 @@
+import { dashboardFlow } from "./dashboard-flow.mjs";
+import { unlink } from "node:fs/promises";
+const photos = new Set();
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -109,6 +112,7 @@ try {
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await page.waitForURL("**/login");
   assert.deepEqual(errors, []);
+  await dashboardFlow(browser,url,emails,password,prisma,photos);
 } finally {
   await browser?.close();
   await vite?.close();
@@ -116,9 +120,21 @@ try {
   try {
     await prisma.$transaction(async tx => {
       const users = await tx.user.findMany({ where: { email: { in: emails } }, select: { id: true, organizationId: true } });
+      const ids = { in: users.map(u=>u.id) };
+      await tx.review.deleteMany({where:{authorId:ids}});
+      await tx.inspection.deleteMany({where:{inspectorId:ids}});
+      await tx.distribution.deleteMany({where:{recordedById:ids}});
+      await tx.delivery.deleteMany({where:{donation:{donorId:ids}}});
+      await tx.claim.deleteMany({where:{userId:ids}});
+      await tx.foodDonation.deleteMany({where:{donorId:ids}});
+      await tx.nGORequirement.deleteMany({where:{organizationId:{in:users.map(u=>u.organizationId).filter(Boolean)}}});
       await tx.user.deleteMany({ where: { id: { in: users.map(u => u.id) } } });
       await tx.organization.deleteMany({ where: { id: { in: users.map(u => u.organizationId).filter(Boolean) } } });
     });
+    for(const url of photos) {
+      assert.match(url,/^\/api\/photos\/[a-f0-9-]{36}\.webp$/);
+      await unlink(new URL("../../backend/uploads/"+url.split("/").pop(),import.meta.url));
+    }
   } finally { await prisma.$disconnect(); }
 }
 console.log("PASS responsive layouts, axe WCAG checks, registration, role routing, profile, logout and revoked sessions");

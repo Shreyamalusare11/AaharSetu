@@ -38,11 +38,21 @@ try {
   const ngo = await register("NGO");
   const driver = await register("DELIVERY_PARTNER");
   const stranger = await register("NGO");
+  async function invalidUpload(token: string, status: number) {
+    const response = await fetch(url + "/photos", {
+      method: "POST", headers: { authorization: "Bearer " + token, "content-type": "image/jpeg" },
+      body: "Invalid test image",
+    });
+    assert.equal(response.status, status);
+  }
+  await invalidUpload(ngo.token, 403);
+  await invalidUpload(donor.token, 403);
   const review = (org: string, status: string, token = root, expected = 200) =>
     request(token, ops + "/organizations/" + org + "/review", { status, registrationId: org, reviewNotes: "Fixture credential" }, expected);
   await review(ngo.org, "VERIFIED", ngo.token, 403);
   await request(root, ops + "/organizations");
   for (const org of orgs) await review(org, "VERIFIED");
+  await invalidUpload(donor.token, 400);
   await request("", ops + "/analytics", undefined, 401);
   await request(ngo.token, ops + "/analytics", undefined, 403);
   const before = await request(root, ops + "/analytics");
@@ -96,12 +106,19 @@ try {
   await race(confirm(fresh.otp));
   await request(ngo.token, self, { ...distribute, quantity: 4 }, 409);
   await race(distribute);
+  const deliveryRequest = { action: "REQUEST_DELIVERY" };
+  await request(stranger.token, route, deliveryRequest, 403);
+  await request(donor.token, route, deliveryRequest, 403);
+  const pending = await request(ngo.token, route, deliveryRequest);
+  assert.equal(pending.status, "PENDING");
+  await request(ngo.token, route, deliveryRequest, 409);
   const assign = { action: "ASSIGN", partnerId: driver.id };
   await request(ngo.token, route, assign, 403);
   await review(driver.org, "SUSPENDED");
   await request(root, route, assign, 403);
   await review(driver.org, "VERIFIED");
   const { deliveryId } = await request(root, route, assign);
+  assert.equal(deliveryId, pending.deliveryId);
   const locations = ops + "/deliveries/" + deliveryId + "/locations";
   assert.deepEqual((await request(driver.token, locations)).destination.coordinates, [73,19]);
   await request(stranger.token, locations, undefined, 404);
@@ -152,7 +169,9 @@ try {
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   const owned = { in: users };
   try {
+    const claimIds = await prisma.claim.findMany({ where: { userId: owned }, select: { id: true } });
     await prisma.$transaction([
+      prisma.notification.deleteMany({ where: { title: "Delivery requested", body: { in: claimIds.map(c => "Claim " + c.id) } } }),
       prisma.review.deleteMany({ where: { authorId: owned } }),
       prisma.incident.deleteMany({ where: { reporterId: owned } }),
       prisma.inspection.deleteMany({ where: { inspectorId: owned } }),

@@ -18,7 +18,7 @@ const donationFieldsSchema = z.object({
   dietClassification: z.enum(dietClassifications),
   quantity: decimalQuantity,
   unit: z.enum(quantityUnits),
-  photoUrls: z.array(z.url({ protocol: /^https?$/ }).max(2048)).min(1).max(8),
+  photoUrls: z.array(z.url({ protocol: /^https?$/ }).max(2048).or(z.string().regex(/^\/api\/photos\/[a-f0-9-]{36}\.webp$/))).min(1).max(8),
   preparedAt: timestamp,
   consumptionDeadline: timestamp,
   storageDetails: z.string().trim().min(3).max(1000),

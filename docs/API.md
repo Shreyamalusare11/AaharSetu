@@ -89,7 +89,8 @@ POST /allocations/:claimId with a JSON object containing action and only the add
 | Action | Caller and additional fields | Result |
 | --- | --- | --- |
 | SELF_PICKUP | Claiming NGO | Creates ASSIGNED delivery for self-pickup |
-| ASSIGN | Admin supplies partnerId of verified active delivery partner | Creates ASSIGNED delivery |
+| REQUEST_DELIVERY | Claiming NGO | Creates a PENDING delivery and alerts admins |
+| ASSIGN | Admin supplies partnerId of verified active delivery partner | Creates an ASSIGNED delivery or assigns the pending request |
 | INSPECT | Collector or admin supplies physical (true), notes (5?500) and outcome (APPROVED, NEEDS_REVIEW or REJECTED) | Records physical inspection and applies safety decision |
 | REPORT | Participant or admin supplies severity (LOW, MEDIUM, HIGH or CRITICAL) and summary (5?240) | Creates incident and holds batch |
 | ISSUE | Donor at pickup, claiming NGO at destination | Returns otp, qrPayload and expiresAt |
@@ -107,3 +108,11 @@ Inspection approval is a human attestation. Date checks and donor declarations a
 GET /notifications returns the caller's latest 100 notifications. PATCH /notifications/:id/read marks an owned notification read (204).
 
 GET /analytics is admin-only. donatedMeals sums posted SERVINGS excluding drafts, cancellations and rejected donations. distributedMeals sums completed SERVINGS. Both are decimal strings. No conversion from boxes, weight or volume is inferred. activeDonations counts available, unexpired listings with positive remaining quantity and no hold or rejection. performance groups delivery counts by status and selfPickup. averageTransitMinutes measures completed partner pickup to delivery and is null without observations.
+
+## Phase 07 dashboard API additions
+
+- POST /api/photos accepts a single raw image/jpeg, image/png or image/webp body from an authenticated verified donor. Limits are 5 MiB per image, 24 megapixels and 20 requests per minute per donor. Success returns 201, a Location header and JSON with url. Use the returned /api/photos/<uuid>.webp paths in photoUrls. GET on the returned path is public. The API re-encodes to WebP and strips metadata. External HTTP(S) photo URLs remain compatible.
+- GET /api/donations for donors includes impact with offered, allocated and distributed serving totals for the current donor. Offered excludes draft, cancelled and rejected listings. Allocated counts accepted claims on non-rejected donations, including completed deliveries. Distributed counts completed distribution records.
+- GET /api/requirements includes the saved location coordinates. Radius and category filters on /api/matching/requirements/:id/donations use the requirement location.
+- GET /api/operations/allocations?history=1 includes cancelled and accepted claims scoped to the caller, with participant names, claim times, delivery records, inspections, reviews and distributions. The default remains accepted only.
+- POST /api/operations/allocations/:claimId accepts action REQUEST_DELIVERY. The claimant may change a pending request to SELF_PICKUP or cancel the claim before assignment. Assignment reuses the pending delivery. Duplicate requests return 409. Claim creation and cancellation notify the donor.

@@ -82,13 +82,24 @@ Admins manually check organization credentials. The assigned collector or an adm
 
 ## Phase 06 frontend
 
-Start both workspaces with `npm run dev` and open the local Vite URL. The landing page, login and registration live at `/`, `/login` and `/register`. Public registration supports Donor, NGO and Delivery Partner. Existing admins use the same login page. The API role determines the protected overview route under `/dashboard/` (donor, ngo, delivery-partner or admin). The overview shows account and organization details. `/profile` edits the name, phone and image URL. Role-specific workflows are reserved for subsequent phases.
+Start both workspaces with `npm run dev` and open the local Vite URL. The landing page, login and registration live at `/`, `/login` and `/register`. Public registration supports Donor, NGO and Delivery Partner. Existing admins use the same login page. The API role determines the protected overview route under `/dashboard/` (donor, ngo, delivery-partner or admin). The overview shows account and organization details. `/profile` edits the name, phone and image URL. Verified Donor and NGO accounts also have the Phase 07 workflows below.
 
 Session tokens stay in React memory for the API session lifetime. Reloading or opening a separate tab requires signing in again. The client checks the profile while visible and on tab return. Logout calls the server revocation endpoint. Keep API authorization checks in place. When hosting the SPA, serve index.html for non-API browser routes and forward /api to Express.
 
 Tailwind theme tokens, responsive layouts and focus styles live in frontend/src/styles.css. The original mark and food rescue illustration are served locally, as are DM Sans and Fraunces. Shared controls live in frontend/src/ui.tsx.
 
 Run `npm run verify:ui` from the repository root against a migrated development database with Chrome installed (or set BROWSER_CHANNEL to msedge for Edge). The script launches temporary Vite and API listeners, checks layouts and WCAG 2.0/2.1 A and AA rules with axe, exercises real authentication and profile requests, and cleans up temporary records. Set UI_SCREENSHOTS to 1 to save local screenshots under ignored frontend/dist. Browser automation does not replace manual assistive technology testing.
+
+## Phase 07 donor and NGO dashboards
+
+Use a verified organization account for each role. Pending accounts can view review status, notifications and their profile. Open separate browser sessions for simultaneous testing.
+
+- Donors publish food with photos, classification, storage, pickup coordinates, local preparation and deadline times and declarations. Donations lists the latest 100 listings. Meal impact totals cover all servings for the signed-in donor. Other units remain separate.
+- NGOs create or edit a requirement with coordinates or browser geolocation. Discover searches from that requirement within 1?100 km and shows matching food and available quantities. A claim reserves the exact requested amount or returns a conflict. Availability polls every five seconds while visible and refreshes after operations. PostgreSQL locks decide competing allocations.
+- In Pickups, choose self-pickup or request an admin-assigned delivery. A request stays pending until assigned. For self-pickup, physically inspect the food before recording a decision. The donor issues a short-lived code. The NGO can photograph the QR with a supported mobile browser or enter the eight digits. QR decoding stays in the browser. Confirm distribution only after the whole allocation is distributed. Completed records and ratings are in History.
+- Photos are public by opaque URL. Use only food images suitable for public sharing. The server converts them to WebP and stores them under ignored backend/uploads. Use persistent storage for that directory. Files are retained independently of listings, including abandoned uploads. Plan storage monitoring and retention before deployment. No third-party storage or geocoding service is required.
+
+Run `npm run verify:ui` with Chrome and a development database. The suite creates isolated accounts, verifies their organizations in the fixture, uploads the project illustration, checks PostGIS discovery, a stale capacity conflict, partial allocation, inspection, QR confirmation, distribution, impact and feedback. It removes its own database fixtures and uploaded photo. Run `npm run verify:operations` for pending delivery assignment, partner handovers and safety restrictions. The admin and partner dashboard interfaces remain separate work.
 
 ## Development milestones
 

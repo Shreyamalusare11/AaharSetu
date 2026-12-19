@@ -63,6 +63,7 @@ export function allocateClaim(actor: Actor, input: z.infer<typeof claimInputSche
       status: "ACCEPTED",
       idempotencyKey,
     } });
+    await tx.notification.create({ data: { userId: donation.donorId, type: "CLAIM", title: "Food claimed", body: donation.title } });
     return { claim, replay: false };
   }, { maxWait: 10_000, timeout: 20_000 });
 }
@@ -101,6 +102,8 @@ export function cancelClaim(actor: Actor, claimId: string) {
       remaining: requirementRemaining,
       status: requirementRemaining.equals(requirement.quantity) ? "OPEN" : "PARTIALLY_FULFILLED",
     } });
+    await tx.delivery.updateMany({ where: { claimId, status: "PENDING" }, data: { status: "CANCELLED" } });
+    await tx.notification.create({ data: { userId: donation.donorId, type: "CLAIM", title: "Claim cancelled", body: donation.title } });
     const cancelled = await tx.claim.update({ where: { id: claim.id }, data: { status: "CANCELLED" } });
     return { claim: cancelled };
   }, { maxWait: 10_000, timeout: 20_000 });

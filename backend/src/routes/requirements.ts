@@ -13,7 +13,10 @@ requirementsRouter.get("/", async (_request, response) => {
   const actor = await getVerifiedOrganization(auth.userId, "NGO", "NGO");
   if (!actor) { response.status(403).json({ error: "A verified NGO organization is required." }); return; }
   const requirements = await prisma.nGORequirement.findMany({ where: { organizationId: actor.organizationId }, orderBy: { createdAt: "desc" }, take: 100 });
-  response.json({ requirements });
+  const points = await prisma.$queryRaw<{ id: string; latitude: number; longitude: number }[]>`
+    SELECT id, ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude
+    FROM "NGORequirement" WHERE "organizationId" = ${actor.organizationId}::uuid AND location IS NOT NULL`;
+  response.json({ requirements: requirements.map(r => ({ ...r, location: points.find(p => p.id === r.id) })) });
 });
 
 requirementsRouter.post("/", async (request, response) => {

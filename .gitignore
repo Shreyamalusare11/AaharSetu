@@ -8,3 +8,5 @@ coverage/
 *.log
 backend/src/generated/
 src/generated/
+
+backend/uploads/

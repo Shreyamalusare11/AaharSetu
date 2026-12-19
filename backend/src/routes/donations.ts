@@ -20,7 +20,14 @@ donationsRouter.get("/", async (_request, response) => {
     const actor = await getVerifiedOrganization(auth.userId, "DONOR", "DONOR");
     if (!actor) { response.status(403).json({ error: "A verified donor organization is required." }); return; }
     const donations = await prisma.foodDonation.findMany({ where: { donorId: actor.userId }, include: listingInclude, orderBy: { createdAt: "desc" }, take: 100 });
-    response.json({ donations: donations.map(presentDonation) });
+    const [offered, allocated, distributed] = await prisma.$transaction([
+      prisma.foodDonation.aggregate({ where: { donorId: actor.userId, unit: "SERVINGS", status: { notIn: ["CANCELLED","DRAFT"] }, rejected: false }, _sum: { quantity: true } }),
+      prisma.claim.aggregate({ where: { donation: { donorId: actor.userId, unit: "SERVINGS", rejected: false }, status: "ACCEPTED" }, _sum: { quantity: true } }),
+      prisma.distribution.aggregate({ where: { donation: { donorId: actor.userId }, unit: "SERVINGS", status: "COMPLETED" }, _sum: { quantity: true } }),
+    ], { isolationLevel: "RepeatableRead" });
+    response.json({ donations: donations.map(presentDonation), impact: {
+      offered: offered._sum.quantity ?? 0, allocated: allocated._sum.quantity ?? 0, distributed: distributed._sum.quantity ?? 0,
+    } });
     return;
   }
   const actor = await getVerifiedOrganization(auth.userId, "NGO", "NGO");

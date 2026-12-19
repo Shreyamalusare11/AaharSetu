@@ -29,6 +29,7 @@ function Pages() {
       setSession(null);
       setNotice("Your session ended. Please log in again.");
     };
+    document.addEventListener("session-invalid", expire);
     const timer = window.setTimeout(expire, duration * 1000);
     const controller = new AbortController();
     async function checkSession() {
@@ -43,6 +44,7 @@ function Pages() {
     document.addEventListener("visibilitychange", checkSession);
     const interval = window.setInterval(checkSession, 60000);
     return () => {
+      document.removeEventListener("session-invalid", expire);
       controller.abort();
       document.removeEventListener("visibilitychange", checkSession);
       clearTimeout(timer);
@@ -75,7 +77,7 @@ function Pages() {
   }
   const protectedPage = !session || !dashboard ? <Navigate replace to="/login"/> :
     pathname === dashboard || pathname === "/profile" ?
-      <Workspace user={session.user} save={save} logout={logout} profile={pathname === "/profile"}/> :
+      <Workspace token={session.accessToken} user={session.user} save={save} logout={logout} profile={pathname === "/profile"}/> :
       <Navigate replace to={dashboard}/>;
   return <>
     <a href="#main" className="skip">Skip to content</a>

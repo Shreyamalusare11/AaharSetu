@@ -1,3 +1,4 @@
+import Dashboard from "./dashboard/Dashboard";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, LayoutDashboard, LogOut, UserRound } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
@@ -35,8 +36,8 @@ function Profile({ user, save }: { user: User; save: (body: object) => Promise<v
   </section>;
 }
 
-export default function Workspace({ user, profile, save, logout }: {
-  user: User; profile: boolean; save: (body: object) => Promise<void>; logout: () => Promise<void>;
+export default function Workspace({ token, user, profile, save, logout }: {
+  token: string; user: User; profile: boolean; save: (body: object) => Promise<void>; logout: () => Promise<void>;
 }) {
   const [leaving, setLeaving] = useState(false);
   const path = home(user.role);
@@ -47,7 +48,7 @@ export default function Workspace({ user, profile, save, logout }: {
         <LogOut size={18}/>{leaving ? "Logging out…" : "Log out"}
       </button>
     </div></header>
-    <div className="wrap layout">
+    {!profile && (user.role === "DONOR" || user.role === "NGO") ? <Dashboard token={token} user={user}/> : <div className="wrap layout">
       <nav aria-label="Workspace">
         <NavLink to={path} end><LayoutDashboard size={19}/>Overview</NavLink>
         <NavLink to="/profile"><UserRound size={19}/>Profile</NavLink>
@@ -65,6 +66,6 @@ export default function Workspace({ user, profile, save, logout }: {
             <Link className="btn mt-6" to="/profile">Manage profile <ArrowRight/></Link>
           </section>}
       </main>
-    </div>
+    </div>}
   </div>;
 }

@@ -29,18 +29,18 @@ operations.post("/organizations/:id/review", admin, async (req, res) => {
   res.json(result);
 });
 
-operations.get("/allocations", async (_req, res) => {
+operations.get("/allocations", async (req, res) => {
   const { userId, role } = res.locals.auth as AuthContext;
   if (role !== "ADMIN" && !await prisma.user.findFirst({
     where: { id: userId, organization: { status: "VERIFIED" } }, select: { id: true },
   })) throw new WorkflowError(403, "Verified organization required.");
   res.json(await prisma.claim.findMany({
-    where: { status: "ACCEPTED", ...(role === "ADMIN" ? {} : { OR: [
+    where: { status: req.query.history === "1" ? { in: ["ACCEPTED", "CANCELLED"] } : "ACCEPTED", ...(role === "ADMIN" ? {} : { OR: [
       { userId }, { donation: { donorId: userId } }, { deliveries: { some: { partnerId: userId } } }
     ] }) },
-    select: { id: true, userId: true, quantity: true, donation: { select: { id: true, title: true,
-      donorId: true, unit: true, pickupAddress: true, expiresAt: true, safetyHold: true, rejected: true } },
-      deliveries: { select: { id: true, partnerId: true, status: true, selfPickup: true, inspected: true,
+    select: { id: true, status: true, createdAt: true, userId: true, user: { select: { displayName: true } }, quantity: true, donation: { select: { id: true, title: true,
+      donorId: true, donor: { select: { displayName: true } }, allergens: true, storageDetails: true, unit: true, pickupAddress: true, expiresAt: true, safetyHold: true, rejected: true } },
+      deliveries: { select: { id: true, partner: { select: { displayName: true } }, partnerId: true, status: true, selfPickup: true, inspected: true,
         pickedUpAt: true, deliveredAt: true, inspections: true, reviews: true } },
       distributions: true }, orderBy: { createdAt: "desc" },
   }));
