@@ -73,6 +73,7 @@ matchingRouter.get("/requirements/:requirementId/donations", async (request, res
       AND (r."neededBy" IS NULL OR r."neededBy" > CURRENT_TIMESTAMP)
       AND r."remaining" > 0
       AND d."status" = 'AVAILABLE'
+      AND NOT d."safetyHold" AND NOT d."rejected"
       AND d."remaining" > 0
       AND d."expiresAt" > CURRENT_TIMESTAMP
       AND d."preparedAt" <= CURRENT_TIMESTAMP

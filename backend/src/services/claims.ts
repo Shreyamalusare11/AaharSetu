@@ -30,7 +30,7 @@ export function allocateClaim(actor: Actor, input: z.infer<typeof claimInputSche
     ]);
     if (!donation || !requirement) return { error: "NOT_FOUND" as const };
     if (donation.donor.role !== "DONOR" || donation.donor.status !== "ACTIVE" || donation.donor.organization?.type !== "DONOR" || donation.donor.organization.status !== "VERIFIED") return { error: "DONOR_UNVERIFIED" as const };
-    if (donation.status !== "AVAILABLE" || donation.remaining.lessThanOrEqualTo(0)) return { error: "UNAVAILABLE" as const };
+    if (donation.safetyHold || donation.rejected || donation.status !== "AVAILABLE" || donation.remaining.lessThanOrEqualTo(0)) return { error: "UNAVAILABLE" as const };
     if (validateDonationDates({ preparedAt: donation.preparedAt, expiresAt: donation.expiresAt })) return { error: "EXPIRED" as const };
     if (!donation.safetyDeclarationAccepted || !donation.allergenDeclarationAccepted) return { error: "DECLARATIONS" as const };
     if (!["OPEN", "PARTIALLY_FULFILLED"].includes(requirement.status) || requirement.remaining.lessThanOrEqualTo(0)) return { error: "CAPACITY" as const };
@@ -83,7 +83,7 @@ export function cancelClaim(actor: Actor, claimId: string) {
       tx.foodDonation.findUnique({ where: { id: claim.donationId }, include: { donor: { select: { role: true, status: true, organization: { select: { type: true, status: true } } } } } }),
       tx.nGORequirement.findFirst({ where: { id: claim.requirementId, organizationId: actor.organizationId } }),
     ]);
-    if (!donation || !requirement || !["AVAILABLE", "RESERVED"].includes(donation.status)) return { error: "INELIGIBLE" as const };
+    if (!donation || donation.safetyHold || !requirement || !["AVAILABLE", "RESERVED"].includes(donation.status)) return { error: "INELIGIBLE" as const };
     if (validateDonationDates({ preparedAt: donation.preparedAt, expiresAt: donation.expiresAt }) || (requirement.neededBy && requirement.neededBy <= new Date())) return { error: "EXPIRED" as const };
     if (donation.donor.role !== "DONOR" || donation.donor.status !== "ACTIVE" || donation.donor.organization?.type !== "DONOR" || donation.donor.organization.status !== "VERIFIED") return { error: "INELIGIBLE" as const };
     if (!["OPEN", "PARTIALLY_FULFILLED", "FULFILLED"].includes(requirement.status)) return { error: "INELIGIBLE" as const };

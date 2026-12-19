@@ -26,7 +26,7 @@ donationsRouter.get("/", async (_request, response) => {
   const actor = await getVerifiedOrganization(auth.userId, "NGO", "NGO");
   if (!actor) { response.status(403).json({ error: "A verified NGO organization is required." }); return; }
   const donations = await prisma.foodDonation.findMany({
-    where: { status: "AVAILABLE", remaining: { gt: 0 }, expiresAt: { gt: new Date() } },
+    where: { safetyHold: false, rejected: false, status: "AVAILABLE", remaining: { gt: 0 }, expiresAt: { gt: new Date() } },
     include: listingInclude, orderBy: { expiresAt: "asc" }, take: 100,
   });
   response.json({ donations: donations.map(presentDonation) });
@@ -46,7 +46,7 @@ donationsRouter.get("/:donationId", async (request, response) => {
   } else {
     const actor = await getVerifiedOrganization(auth.userId, "NGO", "NGO");
     if (!actor) { response.status(403).json({ error: "A verified NGO organization is required." }); return; }
-    if (donation.status !== "AVAILABLE" || donation.remaining.lessThanOrEqualTo(0) || donation.expiresAt <= new Date()) { response.status(404).json({ error: "Donation not found." }); return; }
+    if (donation.safetyHold || donation.rejected || donation.status !== "AVAILABLE" || donation.remaining.lessThanOrEqualTo(0) || donation.expiresAt <= new Date()) { response.status(404).json({ error: "Donation not found." }); return; }
   }
   response.json({ donation: presentDonation(donation) });
 });

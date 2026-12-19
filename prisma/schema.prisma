@@ -146,6 +146,7 @@ model User {
   deliveries     Delivery[] @relation("DeliveryPartner")
   inspections    Inspection[]
   distributions  Distribution[]
+  reviewedOrganizations Organization[] @relation("Reviewer")
   reviewsWritten Review[] @relation("ReviewAuthor")
   reviewsReceived Review[] @relation("ReviewSubject")
   incidents      Incident[] @relation("IncidentReporter")
@@ -158,6 +159,10 @@ model User {
 }
 
 model Organization {
+  reviewedBy String? @db.Uuid
+  reviewer User? @relation("Reviewer", fields: [reviewedBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewedAt DateTime? @db.Timestamptz(6)
+  reviewNotes String? @db.VarChar(500)
   id             String @id @default(uuid()) @db.Uuid
   name           String @db.VarChar(180)
   type           OrganizationType
@@ -204,6 +209,8 @@ model AuthSession {
 }
 
 model FoodDonation {
+  safetyHold Boolean @default(false)
+  rejected Boolean @default(false)
   id             String @id @default(uuid()) @db.Uuid
   donorId        String @db.Uuid
   donor          User @relation("DonationDonor", fields: [donorId], references: [id], onDelete: Restrict)
@@ -282,6 +289,13 @@ model Claim {
 }
 
 model Delivery {
+  selfPickup Boolean @default(false)
+  proofHash String?
+  proofExpiry DateTime? @db.Timestamptz(6)
+  attempts Int @default(0)
+  inspected Boolean @default(false)
+  reviews Review[]
+  @@unique([claimId])
   id                 String @id @default(uuid()) @db.Uuid
   donationId         String @db.Uuid
   donation           FoodDonation @relation(fields: [donationId], references: [id], onDelete: Restrict)
@@ -322,6 +336,7 @@ model Inspection {
 }
 
 model Distribution {
+  @@unique([claimId])
   id           String @id @default(uuid()) @db.Uuid
   donationId   String @db.Uuid
   donation     FoodDonation @relation(fields: [donationId], references: [id], onDelete: Restrict)
@@ -341,6 +356,9 @@ model Distribution {
 }
 
 model Review {
+  deliveryId String? @db.Uuid
+  delivery Delivery? @relation(fields: [deliveryId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([deliveryId, authorId, subjectUserId])
   id             String @id @default(uuid()) @db.Uuid
   authorId       String @db.Uuid
   author         User @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Restrict)

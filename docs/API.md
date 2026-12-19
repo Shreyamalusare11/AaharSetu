@@ -49,7 +49,7 @@ Requires a bearer token. Accepts one or more of `displayName`, `phone`, and `ava
 
 ## Authorization conventions
 
-Protected route handlers use `requireAuth` and then `requireRoles("NGO", ...)` as appropriate. The middleware checks JWT signature/issuer/audience/expiry, a non-revoked matching database session, and the current user status and role from PostgreSQL. Permission failures return `403`; missing, expired, or revoked authentication returns `401`. No delivery, inspection, distribution, review, incident, or notification workflow endpoints are exposed in this phase.
+Protected route handlers use `requireAuth` and then `requireRoles("NGO", ...)` as appropriate. The middleware checks JWT signature/issuer/audience/expiry, a non-revoked matching database session, and the current user status and role from PostgreSQL. Permission failures return `403`; missing, expired, or revoked authentication returns `401`.
 
 ## Safe error shapes
 
@@ -66,3 +66,44 @@ Use bearer authentication and a verified organization of the corresponding type.
 - GET /matching/requirements/:requirementId/donations accepts radiusKm (default 25, maximum 100) and optional category. PostGIS ranks compatible units and categories nearest first. Radius is a discovery filter. maxClaimable is the smaller remaining balance.
 - NGOs POST /claims with donationId, requirementId, quantity and an Idempotency-Key header (16?128 letters, digits or . _ : -). The first transaction to lock available stock and capacity receives its requested quantity (201). Excess requests, changed retries and a second active claim for the same donation and requirement return 409. Identical retries by the same user return 200.
 - GET /claims lists personal claims. DELETE /claims/:claimId lets the claimant cancel an eligible accepted claim before expiry and restores both balances atomically.
+
+## Phase 05 operations
+
+Prefix every path below with `/api/operations`. Send a bearer token. Invalid input returns 400, missing authentication 401, forbidden actions or incorrect codes 403, missing or inaccessible records 404 and state conflicts or duplicates 409.
+
+### Admin review and tracking
+
+- GET /organizations lists organizations, members, registration references and the last review. An admin manually checks credentials outside the API. POST /organizations/:id/review records registrationId (3?100 characters), reviewNotes (5?500) and status (VERIFIED, REJECTED or SUSPENDED). The server records reviewer and time and notifies members. Use a unique non-secret registration reference. Never send passwords or identity document images.
+- GET /allocations lists accepted claims for the donor, claimant or assigned partner in a verified organization. Admins see all. Each row includes its claim ID, donor, quantity, unit, delivery status, inspection records, ratings and distribution. A partial allocation does not change the delivery status of other claims.
+- GET /deliveries/:id/locations returns pickup and destination as GeoJSON points, longitude first. Available to the verified claimant, verified assigned partner and admin. Locations are copied at assignment.
+- GET /incidents lists reported incidents for admins.
+
+### Allocation actions
+
+POST /allocations/:claimId with a JSON object containing action and only the additional fields listed below. Success returns 200. For example, an assigned collector records a physical inspection using
+
+```json
+{"action":"INSPECT","physical":true,"outcome":"APPROVED","notes":"Packaging intact on physical inspection."}
+```
+
+| Action | Caller and additional fields | Result |
+| --- | --- | --- |
+| SELF_PICKUP | Claiming NGO | Creates ASSIGNED delivery for self-pickup |
+| ASSIGN | Admin supplies partnerId of verified active delivery partner | Creates ASSIGNED delivery |
+| INSPECT | Collector or admin supplies physical (true), notes (5?500) and outcome (APPROVED, NEEDS_REVIEW or REJECTED) | Records physical inspection and applies safety decision |
+| REPORT | Participant or admin supplies severity (LOW, MEDIUM, HIGH or CRITICAL) and summary (5?240) | Creates incident and holds batch |
+| ISSUE | Donor at pickup, claiming NGO at destination | Returns otp, qrPayload and expiresAt |
+| CONFIRM | Collector supplies otp as eight digits in a string | Records pickup or delivery and consumes code |
+| TRANSIT | Assigned partner after pickup | Moves PICKED_UP to IN_TRANSIT |
+| DISTRIBUTE | Claiming NGO supplies numeric quantity equal to full allocation | Records one COMPLETED distribution after delivery |
+| RATE | Participant supplies another participant's subjectUserId, integer rating 1?5 and optional comment (5?500) | One rating per author and subject per delivered allocation |
+
+Self-pickup uses the claiming NGO as collector. Its pickup confirmation completes delivery. For partner delivery, the partner confirms pickup, starts transit and confirms a second code issued by the NGO at the destination. A code is valid for five minutes at most, bounded by food expiry. Reissue replaces it. Five incorrect attempts invalidate it. Only a keyed digest is stored. Render qrPayload as a QR code locally or share the digits in person. Check the scanned claimId and stage against the current delivery before sending only the otp to CONFIRM. Never log or persist the response. Use HTTPS outside local development.
+
+Inspection approval is a human attestation. Date checks and donor declarations alone cannot authorize handover. NEEDS_REVIEW or a report blocks new claims, handovers and distribution for the donation, clears all inspection approvals and invalidates outstanding codes. The admin must review all open incidents for that donation before recording a new physical APPROVED inspection. This resolves the open incidents together and clears the hold. Other allocations still need inspection. A pre-assignment review does not approve a future delivery. REJECTED permanently blocks the batch.
+
+### Notifications and analytics
+
+GET /notifications returns the caller's latest 100 notifications. PATCH /notifications/:id/read marks an owned notification read (204).
+
+GET /analytics is admin-only. donatedMeals sums posted SERVINGS excluding drafts, cancellations and rejected donations. distributedMeals sums completed SERVINGS. Both are decimal strings. No conversion from boxes, weight or volume is inferred. activeDonations counts available, unexpired listings with positive remaining quantity and no hold or rejection. performance groups delivery counts by status and selfPickup. averageTransitMinutes measures completed partner pickup to delivery and is null without observations.
