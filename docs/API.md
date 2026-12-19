@@ -49,8 +49,20 @@ Requires a bearer token. Accepts one or more of `displayName`, `phone`, and `ava
 
 ## Authorization conventions
 
-Protected route handlers use `requireAuth` and then `requireRoles("NGO", ...)` as appropriate. The middleware checks JWT signature/issuer/audience/expiry, a non-revoked matching database session, and the current user status and role from PostgreSQL. Permission failures return `403`; missing, expired, or revoked authentication returns `401`. No donation, claim, delivery, inspection, distribution, review, incident, or notification workflow endpoints are exposed in this phase.
+Protected route handlers use `requireAuth` and then `requireRoles("NGO", ...)` as appropriate. The middleware checks JWT signature/issuer/audience/expiry, a non-revoked matching database session, and the current user status and role from PostgreSQL. Permission failures return `403`; missing, expired, or revoked authentication returns `401`. No delivery, inspection, distribution, review, incident, or notification workflow endpoints are exposed in this phase.
 
 ## Safe error shapes
 
 Validation errors use `400 { "error": "..." }`; authentication errors use `401`; authorization errors use `403`; duplicate account registration uses `409`; unexpected API failures use a generic `500`. Internal stack traces and database error details are not returned.
+
+## Phase 04
+
+Use bearer authentication and a verified organization of the corresponding type. Lists return up to 100 rows.
+
+- Donors use POST and GET /donations and GET, PATCH or DELETE /donations/:id for their own listings. NGOs can browse available listings. Accepted claims block listing edits. Linked records block deletion.
+- NGOs use GET and POST /requirements and PATCH or DELETE /requirements/:id within their organization. Allocated quantities set a lower bound on edits. Claims block deletion.
+- Both creation bodies require title, category, quantity (positive, up to three decimals) and unit. Requirements include location and optional future neededBy. Locations contain numeric latitude and longitude. Use ISO timestamps with offsets.
+- Donations also require dietClassification (VEGETARIAN or NON_VEGETARIAN), photoUrls (1?8 HTTP or HTTPS links), preparedAt (past or present), consumptionDeadline (future), storageDetails, allergens (unique strings, possibly empty), pickupAddress, pickupLocation and both safetyDeclarationAccepted and allergenDeclarationAccepted set to true. Description is optional. Declarations are self-reported.
+- GET /matching/requirements/:requirementId/donations accepts radiusKm (default 25, maximum 100) and optional category. PostGIS ranks compatible units and categories nearest first. Radius is a discovery filter. maxClaimable is the smaller remaining balance.
+- NGOs POST /claims with donationId, requirementId, quantity and an Idempotency-Key header (16?128 letters, digits or . _ : -). The first transaction to lock available stock and capacity receives its requested quantity (201). Excess requests, changed retries and a second active claim for the same donation and requirement return 409. Identical retries by the same user return 200.
+- GET /claims lists personal claims. DELETE /claims/:claimId lets the claimant cancel an eligible accepted claim before expiry and restores both balances atomically.

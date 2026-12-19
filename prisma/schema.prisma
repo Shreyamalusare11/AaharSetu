@@ -53,6 +53,11 @@ enum FoodCategory {
   PANTRY
   OTHER
 }
+enum DietClassification {
+  VEGETARIAN
+  NON_VEGETARIAN
+  UNKNOWN
+}
 enum QuantityUnit {
   SERVINGS
   KILOGRAMS
@@ -210,6 +215,12 @@ model FoodDonation {
   quantity       Decimal @db.Decimal(12, 3)
   unit           QuantityUnit
   remaining      Decimal @db.Decimal(12, 3)
+  photoUrls      String[] @default([])
+  dietClassification DietClassification @default(UNKNOWN)
+  storageDetails String @default("Not specified") @db.VarChar(1000)
+  allergens      String[] @default([])
+  safetyDeclarationAccepted Boolean @default(false)
+  allergenDeclarationAccepted Boolean @default(false)
   preparedAt     DateTime? @db.Timestamptz(6)
   expiresAt      DateTime @db.Timestamptz(6)
   pickupAddress  String @db.VarChar(500)
@@ -258,6 +269,7 @@ model Claim {
   user          User @relation("ClaimUser", fields: [userId], references: [id], onDelete: Restrict)
   quantity      Decimal @db.Decimal(12, 3)
   status        ClaimStatus @default(PENDING)
+  idempotencyKey String @db.VarChar(128)
   note          String? @db.VarChar(1000)
   deliveries    Delivery[]
   distributions Distribution[]
@@ -266,6 +278,7 @@ model Claim {
   @@index([donationId, status])
   @@index([userId, status])
   @@index([requirementId, status])
+  @@unique([userId, idempotencyKey])
 }
 
 model Delivery {

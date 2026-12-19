@@ -17,7 +17,8 @@
     "db:generate": "prisma generate --config prisma7.config.ts",
     "db:migrate": "prisma migrate deploy --config prisma7.config.ts",
     "db:seed": "prisma db seed --config prisma7.config.ts",
-    "verify:integration": "tsx backend/src/scripts/verify-integration.ts"
+    "verify:integration": "tsx backend/src/scripts/verify-integration.ts",
+    "verify:donations": "tsx backend/src/scripts/verify-donation-workflows.ts"
   },
   "devDependencies": {
     "concurrently": "^9.2.5",
