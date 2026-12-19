@@ -2,7 +2,8 @@ import { config } from "dotenv";
 import { fileURLToPath } from "node:url";
 
 const repositoryEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
-config({ path: repositoryEnv });
+// Windows PowerShell 5.1 treats dotenv's informational stderr banner as a pipeline error.
+config({ path: repositoryEnv, quiet: true });
 
 const nodeEnv = process.env.NODE_ENV ?? "development";
 if (!["development", "test", "production"].includes(nodeEnv)) {
