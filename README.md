@@ -6,7 +6,7 @@ AaharSetu is a food rescue and redistribution platform. This repository is an np
 
 ```text
 frontend/                 React, Vite, TypeScript, Tailwind CSS
-  src/                    App shell, UI components, styles
+  src/                    Public pages, authentication, workspace navigation and styles
 backend/                  Express API and server-side modules
   src/config/              Validated runtime environment
   src/routes/              HTTP route modules
@@ -79,6 +79,16 @@ The API starts at port 5000. Auth endpoints and request/response examples are do
 Run `npm run db:migrate` and `npm run db:generate` before starting the updated server. Use a dedicated migrated development database for verification. The operations suite creates temporary accounts, tests both delivery paths through HTTP, races duplicate requests and removes its fixtures. Run suites sequentially so the analytics tests have a stable baseline.
 
 Admins manually check organization credentials. The assigned collector or an admin must physically inspect the food. A report pauses the entire batch and invalidates codes. Only an admin can release a hold after physical reinspection. Rejection is final. Each accepted claim has its own delivery and one full distribution confirmation. See [operations API](docs/API.md#phase-05-operations) for the handover protocol and metrics. No paid services are required.
+
+## Phase 06 frontend
+
+Start both workspaces with `npm run dev` and open the local Vite URL. The landing page, login and registration live at `/`, `/login` and `/register`. Public registration supports Donor, NGO and Delivery Partner. Existing admins use the same login page. The API role determines the protected overview route under `/dashboard/` (donor, ngo, delivery-partner or admin). The overview shows account and organization details. `/profile` edits the name, phone and image URL. Role-specific workflows are reserved for subsequent phases.
+
+Session tokens stay in React memory for the API session lifetime. Reloading or opening a separate tab requires signing in again. The client checks the profile while visible and on tab return. Logout calls the server revocation endpoint. Keep API authorization checks in place. When hosting the SPA, serve index.html for non-API browser routes and forward /api to Express.
+
+Tailwind theme tokens, responsive layouts and focus styles live in frontend/src/styles.css. The original mark and food rescue illustration are served locally, as are DM Sans and Fraunces. Shared controls live in frontend/src/ui.tsx.
+
+Run `npm run verify:ui` from the repository root against a migrated development database with Chrome installed (or set BROWSER_CHANNEL to msedge for Edge). The script launches temporary Vite and API listeners, checks layouts and WCAG 2.0/2.1 A and AA rules with axe, exercises real authentication and profile requests, and cleans up temporary records. Set UI_SCREENSHOTS to 1 to save local screenshots under ignored frontend/dist. Browser automation does not replace manual assistive technology testing.
 
 ## Development milestones
 

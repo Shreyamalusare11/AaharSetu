@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+import axe from "axe-core";
+import { createServer } from "vite";
+import bcrypt from "bcryptjs";
+import { app } from "../../backend/src/app.ts";
+import { env } from "../../backend/src/config/env.ts";
+import { prisma } from "../../backend/src/lib/prisma.ts";
+
+if (env.NODE_ENV === "production") throw new Error("Use a development database.");
+const api = app.listen(0, "127.0.0.1");
+const prefix = "ui-" + randomUUID();
+const password = randomUUID() + "Aa1!";
+const emails = ["donor", "ngo", "delivery-partner", "admin"].map(role => prefix + role + "@example.test");
+let browser, vite;
+try {
+  await once(api, "listening");
+  vite = await createServer({
+    root: fileURLToPath(new URL("../", import.meta.url)),
+    server: { host: "127.0.0.1", port: 0, proxy: { "/api": "http://127.0.0.1:" + api.address().port } },
+  });
+  await vite.listen();
+  const url = vite.resolvedUrls.local[0];
+  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "chrome" });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.name));
+  const button = name => page.getByRole("button", { name, exact: true });
+  const field = name => page.locator('input[name="' + name + '"]');
+  async function check(name, width, height) {
+    await page.setViewportSize({ width, height });
+    await page.locator("main h1").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + " overflow at " + width);
+    if (name === "home") {
+      const brand = await page.locator("header .brand").boundingBox();
+      const actions = await page.locator(".actions").boundingBox();
+      assert(brand.x + brand.width < actions.x, "Header collision at " + width);
+      assert.equal(await page.locator(".signup").isVisible(), width >= 600);
+    }
+    if (process.env.UI_SCREENSHOTS) await page.screenshot({ path: "frontend/dist/" + name + width + ".png" });
+    await page.addScriptTag({ content: axe.source });
+    const violations = await page.evaluate(async () => (await window.axe.run(document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+    })).violations.map(v => [v.id, v.nodes.map(n => n.target)]));
+    assert.deepEqual(violations, [], name + " " + width + " " + JSON.stringify(violations));
+  }
+  await page.goto(url);
+  for (const width of [1440,1024,820,768,390,320]) await check("home", width, 900);
+  await button("Main menu").click();
+  await page.locator("#public-nav a:focus").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await button("Main menu").getAttribute("aria-expanded"), "false");
+  await page.goto(url + "dashboard/admin");
+  await page.waitForURL("**/login");
+  await check("login", 390, 844);
+  await field("email").fill(emails[0]);
+  await field("password").fill(password);
+  await button("Log in").click();
+  await page.getByRole("alert").waitFor();
+  await page.getByText("Create an account", { exact: true }).click();
+  await check("register", 390, 844);
+  await check("register", 1280, 900);
+  assert.equal(await page.getByRole("radio").count(), 3);
+  await field("password").fill("short");
+  assert.equal(await field("password").evaluate(el => el.validity.tooShort), true);
+  for (const [i, role] of ["donor", "ngo", "delivery-partner", "admin"].entries()) {
+    if (role === "admin") {
+      await prisma.user.create({ data: { email: emails[i], displayName: "Test administrator", role: "ADMIN",
+        credential: { create: { passwordHash: await bcrypt.hash(password, 12) } } } });
+    } else {
+      if (i) await page.goto(url + "register");
+      await page.locator(".choice").nth(i).click();
+      await field("displayName").fill("Test member");
+      await field("organizationName").fill("Temporary test organization");
+    }
+    await field("email").fill(emails[i]);
+    await field("password").fill(password);
+    await button(i === 3 ? "Log in" : "Create account").click();
+    await page.waitForURL("**/dashboard/" + role);
+    await check("overview", i === 0 ? 390 : 1024, 800);
+    if (i === 0) {
+      await page.evaluate(() => {
+        history.pushState({}, "", "/dashboard/admin");
+        dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await page.waitForURL("**/dashboard/donor");
+      await page.getByRole("link", { name: "Profile", exact: true }).click();
+      await check("profile", 390, 844);
+      await field("displayName").fill("Updated name");
+      await field("phone").fill("1234567890");
+      await button("Save changes").click();
+      await page.getByText("Profile saved.").waitFor();
+      assert.equal((await prisma.user.findUniqueOrThrow({ where: { email: emails[i] } })).displayName, "Updated name");
+    }
+    await button("Log out").click();
+    await page.waitForURL("**/login");
+    assert.equal(await prisma.authSession.count({ where: { user: { email: emails[i] }, revokedAt: null } }), 0);
+  }
+  await field("email").fill(emails[0]);
+  await field("password").fill(password);
+  await button("Log in").click();
+  await page.waitForURL("**/dashboard/donor");
+  await prisma.authSession.updateMany({ where: { user: { email: emails[0] } }, data: { revokedAt: new Date() } });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForURL("**/login");
+  assert.deepEqual(errors, []);
+} finally {
+  await browser?.close();
+  await vite?.close();
+  await new Promise((resolve, reject) => api.close(error => error ? reject(error) : resolve()));
+  try {
+    await prisma.$transaction(async tx => {
+      const users = await tx.user.findMany({ where: { email: { in: emails } }, select: { id: true, organizationId: true } });
+      await tx.user.deleteMany({ where: { id: { in: users.map(u => u.id) } } });
+      await tx.organization.deleteMany({ where: { id: { in: users.map(u => u.organizationId).filter(Boolean) } } });
+    });
+  } finally { await prisma.$disconnect(); }
+}
+console.log("PASS responsive layouts, axe WCAG checks, registration, role routing, profile, logout and revoked sessions");
