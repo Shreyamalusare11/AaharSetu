@@ -34,8 +34,9 @@ export type Allocation = {
   donation: Pick<
     Food,
     "title" | "unit" | "storageDetails" | "allergens" | "pickupAddress" | "safetyHold" | "rejected"
-  > & { donorId: string; donor: { displayName: string }; expiresAt: string };
+  > & { id:string; donorId: string; donor: { displayName: string }; expiresAt: string };
   deliveries: {
+    id:string; inspections:{notes:string; outcome:string; inspectedAt:string}[];
     status: string;
     selfPickup: boolean;
     inspected: boolean;

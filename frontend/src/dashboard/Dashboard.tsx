@@ -1,3 +1,4 @@
+import Admin from "./Admin";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -192,14 +193,16 @@ export default function Dashboard({ token, user }: { token: string; user: User }
   const [tick, setTick] = useState(0);
   const request = useMemo(() => api(token), [token]);
   const donor = user.role === "DONOR";
-  const verified = user.organization?.status === "VERIFIED";
+  const admin=user.role==="ADMIN";
+  const partner=user.role==="DELIVERY_PARTNER";
+  const verified = admin || user.organization?.status === "VERIFIED";
   const refresh = () => setTick((v) => v + 1);
   const go = (tab: string) => setParams({ tab });
   const links = [
     { id: "overview", title: "Overview", icon: LayoutDashboard },
-    { id: "list", title: donor ? "Donations" : "Requirements", icon: ClipboardList },
-    ...(!donor ? [{ id: "discover", title: "Discover", icon: MapPin }] : []),
-    { id: "pickups", title: "Pickups", icon: Truck },
+    ...(admin?[{id:"organizations",title:"Organizations",icon:ClipboardList},{id:"incidents",title:"Safety",icon:MapPin}]:partner?[]:[{ id: "list", title: donor ? "Donations" : "Requirements", icon: ClipboardList }]),
+    ...(user.role==="NGO" ? [{ id: "discover", title: "Discover", icon: MapPin }] : []),
+    { id: "pickups", title: admin?"Assignments":partner?"Deliveries":"Pickups", icon: Truck },
     { id: "history", title: "History", icon: History },
     { id: "inbox", title: "Notifications", icon: Bell },
   ].filter((l) => verified || ["overview", "inbox"].includes(l.id));
@@ -222,7 +225,7 @@ export default function Dashboard({ token, user }: { token: string; user: User }
         request<Notice[]>("operations/notifications"),
         verified ? request<Allocation[]>("operations/allocations?history=1") : [],
         verified && donor ? request<Summary>("donations") : undefined,
-        verified && !donor ? request<{ requirements: Need[] }>("requirements") : undefined,
+        verified && !admin && !partner && !donor ? request<{ requirements: Need[] }>("requirements") : undefined,
       ]);
       if (live) {
         setData({ notices, allocations, donorData, needs: requirements?.requirements ?? [] });
@@ -244,12 +247,13 @@ export default function Dashboard({ token, user }: { token: string; user: User }
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [tick, verified, request, donor]);
-  const pending = data?.allocations.filter((a) => a.status === "ACCEPTED" && !done(a)) ?? [];
+  }, [tick, verified, request, donor,partner,admin]);
+  const pending = data?.allocations.filter((a) => a.status === "ACCEPTED" && !done(a) && (!partner || a.deliveries[0]?.status!=="DELIVERED")) ?? [];
   const unread = data?.notices.filter((n) => n.status === "UNREAD").length || 0;
   const history = tab === "history";
   const activities = history ? (data?.allocations ?? []) : pending;
-  const stats = donor
+  const ratings=data?.allocations.flatMap(a=>a.deliveries.flatMap(d=>d.reviews.filter(r=>r.subjectUserId===d.partnerId).map(r=>r.rating))) ?? [];
+  const stats = partner ? {active:pending.length, delivered:data?.allocations.filter(a=>a.deliveries[0]?.status==="DELIVERED").length, rating:ratings.length?(ratings.reduce((sum,n)=>sum+n,0)/ratings.length).toFixed(1)+"/5":"Unrated"} : donor
     ? data?.donorData?.impact
     : {
         requirements: data?.needs.length,
@@ -289,7 +293,8 @@ export default function Dashboard({ token, user }: { token: string; user: User }
           </div>
           <Feedback error={failure} />
           {!data && !failure && <p role="status">Loading workspace…</p>}
-          {tab === "overview" && (
+          {admin && data && tab!=="inbox" && <Admin tick={tick} tab={tab} items={data.allocations}/>}
+          {!admin && tab === "overview" && (
             <>
               <section className="org row">
                 <strong>{user.organization?.name}</strong>
@@ -305,7 +310,7 @@ export default function Dashboard({ token, user }: { token: string; user: User }
               {verified && data && (
                 <>
                   <section className="card stack">
-                    <h2>{donor ? "Meal impact" : "Activity"}</h2>
+                    <h2>{partner?"Delivery performance":donor ? "Meal impact" : "Activity"}</h2>
                     <div className="totals">
                       {Object.entries(stats ?? {}).map(([key, value]) => (
                         <div key={key}>
@@ -315,11 +320,11 @@ export default function Dashboard({ token, user }: { token: string; user: User }
                       ))}
                     </div>
                     <p>
-                      {donor
+                      {partner?"Assigned deliveries, completed handovers and average rating.":donor
                         ? "All-time servings only. Weights and packages are counted separately on each listing."
                         : "Requirements, pending pickups and completed distributions."}
                     </p>
-                    <div className="tools">
+                    {partner?<Link className="btn" to="?tab=pickups">View deliveries</Link>:<div className="tools">
                       <Link className="btn" to="?tab=list&edit=new">
                         <Plus />
                         {donor ? "New donation" : "New requirement"}
@@ -327,7 +332,7 @@ export default function Dashboard({ token, user }: { token: string; user: User }
                       <button className="btn secondary" onClick={() => go(donor ? "pickups" : "discover")}>
                         {donor ? "Manage pickups" : "Find food"}
                       </button>
-                    </div>
+                    </div>}
                   </section>
                   <section className="card">
                     <h2>Recent activity</h2>
@@ -353,7 +358,7 @@ export default function Dashboard({ token, user }: { token: string; user: User }
           {verified && data && tab === "discover" && (
             <Discover needs={data.needs} tick={tick} selected={params.get("need") || ""} />
           )}
-          {verified && data && (tab === "pickups" || history) && (
+          {!admin && verified && data && (tab === "pickups" || history) && (
             <>
               {!activities.length && (
                 <p className="card">
@@ -363,7 +368,7 @@ export default function Dashboard({ token, user }: { token: string; user: User }
                 </p>
               )}
               {activities.map((a) => (
-                <Pickup key={a.id} item={a} history={history} />
+                <Pickup partner={partner} key={a.id} item={a} history={history} />
               ))}
             </>
           )}

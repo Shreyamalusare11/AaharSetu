@@ -1,7 +1,7 @@
 import Dashboard from "./dashboard/Dashboard";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, LayoutDashboard, LogOut, UserRound } from "lucide-react";
-import { Link, NavLink } from "react-router-dom";
+import { LayoutDashboard, LogOut, UserRound } from "lucide-react";
+import { NavLink } from "react-router-dom";
 import { home, label, message, type User } from "./auth";
 import { Brand, Feedback, Field, NameField } from "./ui";
 
@@ -48,23 +48,13 @@ export default function Workspace({ token, user, profile, save, logout }: {
         <LogOut size={18}/>{leaving ? "Logging out…" : "Log out"}
       </button>
     </div></header>
-    {!profile && (user.role === "DONOR" || user.role === "NGO") ? <Dashboard token={token} user={user}/> : <div className="wrap layout">
+    {!profile ? <Dashboard token={token} user={user}/> : <div className="wrap layout">
       <nav aria-label="Workspace">
         <NavLink to={path} end><LayoutDashboard size={19}/>Overview</NavLink>
         <NavLink to="/profile"><UserRound size={19}/>Profile</NavLink>
       </nav>
       <main id="main">
-        {profile ? <Profile user={user} save={save}/> :
-          <section className="card">
-            <p className="tag">{label(user.role)} workspace</p>
-            <h1>Welcome, {user.displayName}</h1>
-            <p>{user.email}</p>
-            {user.organization && <div className="notice"><strong>{user.organization.name}</strong>
-              <p>Organization status · {user.organization.status.toLowerCase()}</p>
-              {user.organization.status === "PENDING" && <p>Your organization is awaiting admin review.</p>}
-            </div>}
-            <Link className="btn mt-6" to="/profile">Manage profile <ArrowRight/></Link>
-          </section>}
+        <Profile user={user} save={save}/>
       </main>
     </div>}
   </div>;

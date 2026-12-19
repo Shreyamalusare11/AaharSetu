@@ -121,6 +121,9 @@ try {
     await prisma.$transaction(async tx => {
       const users = await tx.user.findMany({ where: { email: { in: emails } }, select: { id: true, organizationId: true } });
       const ids = { in: users.map(u=>u.id) };
+      const claims = await tx.claim.findMany({where:{userId:ids},select:{id:true}});
+      await tx.notification.deleteMany({where:{title:"Delivery requested",body:{in:claims.map(c=>"Claim "+c.id)}}});
+      await tx.incident.deleteMany({where:{reporterId:ids}});
       await tx.review.deleteMany({where:{authorId:ids}});
       await tx.inspection.deleteMany({where:{inspectorId:ids}});
       await tx.distribution.deleteMany({where:{recordedById:ids}});

@@ -25,10 +25,12 @@ export function ShowProof({ proof }: { proof: Proof }) {
 }
 
 export function Confirm({
+  dropoff=false,
   id,
   busy,
   confirm,
 }: {
+  dropoff?:boolean;
   id: string;
   busy: boolean;
   confirm: (otp: string) => void;
@@ -53,11 +55,11 @@ export function Confirm({
         canvas.height,
       );
       const data = JSON.parse(qr?.data || "");
-      if (data.claimId !== id || data.stage !== "ASSIGNED" || !/^\d{8}$/.test(data.otp)) throw new Error();
+      if (data.claimId !== id || data.stage !== (dropoff?"IN_TRANSIT":"ASSIGNED") || !/^\d{8}$/.test(data.otp)) throw new Error();
       setOtp(data.otp);
     } catch {
       setOtp("");
-      setError("Cannot read a pickup QR for this claim. Enter the code instead.");
+      setError("Cannot read a matching QR for this claim. Enter the code instead.");
     }
   }
   return (
@@ -68,7 +70,7 @@ export function Confirm({
       }}
     >
       <label>
-        Scan pickup QR from a photo
+        Scan {dropoff?"delivery":"pickup"} QR from a photo
         <input
           type="file"
           accept="image/*"
@@ -81,7 +83,7 @@ export function Confirm({
       </label>
       <Feedback error={error} />
       <label>
-        Pickup code
+        {dropoff?"Delivery":"Pickup"} code
         <input
           required
           inputMode="numeric"
@@ -92,7 +94,7 @@ export function Confirm({
         />
       </label>
       <button className="btn" disabled={busy}>
-        Confirm pickup
+        Confirm {dropoff?"delivery":"pickup"}
       </button>
     </form>
   );
