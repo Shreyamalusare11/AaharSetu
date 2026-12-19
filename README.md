@@ -64,6 +64,7 @@ npm run build
 npm run verify:integration
 npm run verify:donations
 npm run verify:operations
+npm run verify:passwords
 npm run verify:ui
 npm run verify:production
 npm run dev:frontend
@@ -81,6 +82,14 @@ The API starts at port 5000. Auth endpoints and request/response examples are do
 Run `npm run db:migrate` and `npm run db:generate` before starting the updated server. Use a dedicated migrated development database for verification. The operations suite creates temporary accounts, tests both delivery paths through HTTP, races duplicate requests and removes its fixtures. Run suites sequentially so the analytics tests have a stable baseline.
 
 Admins manually check organization credentials. The assigned collector or an admin must physically inspect the food. A report pauses the entire batch and invalidates codes. Only an admin can release a hold after physical reinspection. Rejection is final. Each accepted claim has its own delivery and one full distribution confirmation. See [operations API](docs/API.md#phase-05-operations) for the handover protocol and metrics. No paid services are required.
+
+## Password recovery and account settings
+
+All four roles can open Forgot password from login. Reset links expire after 15 minutes and work once. Open the latest email again if you reload the form. Profile includes Change password, which requires the current password. Either update signs the account out everywhere. Sign in again with the new password.
+
+Run npm run db:migrate and npm run db:generate after updating. Existing credentials remain valid. Recovery email is disabled without SMTP_HOST. Obtain approval before connecting an external service. See .env.example and [deployment instructions](docs/DEPLOYMENT.md). Password changes work independently of SMTP.
+
+Run npm run verify:passwords on a migrated development database with Chrome. It uses temporary accounts, a loopback-only SMTP receiver and synthetic messages. No real email credentials or delivery service are required.
 
 ## Phase 06 frontend
 

@@ -187,6 +187,8 @@ model Organization {
 }
 
 model Credential {
+  resetHash String? @unique @db.Char(64)
+  resetExpiresAt DateTime? @db.Timestamptz(6)
   id           String @id @default(uuid()) @db.Uuid
   userId       String @unique @db.Uuid
   user         User @relation(fields: [userId], references: [id], onDelete: Cascade)

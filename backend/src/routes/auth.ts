@@ -1,3 +1,5 @@
+import { passwordRouter } from "./passwords.js";
+import { passwordSchema } from "../services/passwords.js";
 import { createHash, randomUUID } from "node:crypto";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -16,12 +18,13 @@ router.use((req,res,next)=>{
   }
   next();
 });
+router.use(passwordRouter);
 const key = new TextEncoder().encode(env.JWT_SECRET);
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false });
 
 const registerSchema = z.object({
   email: z.string().trim().email().max(320),
-  password: z.string().min(12).max(72).refine((value) => Buffer.byteLength(value, "utf8") <= 72),
+  password: passwordSchema,
   displayName: z.string().trim().min(1).max(120),
   phone: z.string().trim().max(32).optional(),
   role: z.string(),
@@ -37,16 +40,21 @@ const publicRoles = ["DONOR", "NGO", "DELIVERY_PARTNER"] as const;
 const organizationTypeForRole = { DONOR: "DONOR", NGO: "NGO", DELIVERY_PARTNER: "DELIVERY_PARTNER" } as const;
 const profileSelect = { id: true, email: true, displayName: true, phone: true, avatarUrl: true, role: true, status: true, organization: { select: { id: true, name: true, type: true, status: true } } } as const;
 
-async function issueSession(userId: string, role: string, req:import("express").Request, res:import("express").Response) {
+async function issueSession(userId: string, role: string, expectedHash: string, req:import("express").Request, res:import("express").Response) {
   const sessionId = randomUUID();
   const tokenId = randomUUID();
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-  await prisma.authSession.create({ data: {
+  await prisma.$transaction(async tx=>{
+    const locked=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "Credential"
+      WHERE "userId"=${userId}::uuid AND "passwordHash"=${expectedHash} FOR UPDATE`;
+    if (!locked.length) throw new Error("Credential changed.");
+    await tx.authSession.create({ data: {
     id: sessionId,
     userId,
     tokenHash: createHash("sha256").update(tokenId).digest("hex"),
     expiresAt,
   } });
+  });
   const accessToken = await new SignJWT({ sid: sessionId, role })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setIssuer("aaharsetu").setAudience("aaharsetu-api")
@@ -93,7 +101,7 @@ router.post("/register", authLimiter, async (request, response) => {
       },
       select: profileSelect,
     }));
-    const session = await issueSession(user.id, user.role, request, response);
+    const session = await issueSession(user.id, user.role, passwordHash, request, response);
     response.status(201).json({ user, ...session });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -120,7 +128,7 @@ router.post("/login", authLimiter, async (request, response) => {
     return;
   }
   try {
-    const session = await issueSession(user.id, user.role, request, response);
+    const session = await issueSession(user.id, user.role, user.credential!.passwordHash, request, response);
     const safeUser = await prisma.user.findUnique({ where: { id: user.id }, select: profileSelect });
     response.status(200).json({ user: safeUser, ...session });
   } catch {

@@ -128,3 +128,19 @@ GET /analytics is admin-only. donatedMeals sums posted SERVINGS excluding drafts
 PATCH /operations/incidents/:id/close takes JSON with notes (5?500 characters). Admin only. Records the decision and reviewer, notifies the reporter and returns 204. Already closed incidents return 409. This action cannot approve a donation, release a safety hold or override a permanent rejection.
 
 New WebP photo uploads persist in PostgreSQL. Legacy opaque filenames remain readable from the local uploads directory. The API never caches authenticated requests in the PWA.
+
+## Password recovery and password changes
+
+All roles use the same endpoints. Supply JSON and use the existing web header for browser calls. All limits below use a 15-minute window and apply per server process.
+
+| POST path | Body | Result | Limit |
+| --- | --- | --- | --- |
+| /auth/forgot-password | email | 202 with the same message for every valid address when configured | 12 per IP, 3 per normalized address |
+| /auth/reset-password | token, newPassword | 200 with success true | 15 per IP |
+| /auth/change-password | currentPassword, newPassword | 200 with success true | 12 per IP, 5 per authenticated user |
+
+Forgot and reset are public. Change requires a valid session. Invalid input, incorrect current passwords, unchanged passwords and invalid or expired links return 400. Missing authentication returns 401. Rate limits return 429. Without configured SMTP, valid recovery requests return 503 uniformly.
+
+The server generates 32 random bytes, stores a SHA-256 digest and an expiry, and sends the token in the URL fragment of /reset-password. The SPA removes the fragment before routing and submits the token in the POST body. Do not put secrets into query strings, analytics, logs or browser storage. New requests replace previous links. Only active accounts with credentials receive email. Delivery runs asynchronously and 202 does not confirm delivery.
+
+New passwords must be nonblank, at least 12 characters and at most 72 UTF-8 bytes. Both updates replace the bcrypt hash, invalidate outstanding recovery links and revoke all sessions atomically. Clients must discard stale credentials and sign in again.

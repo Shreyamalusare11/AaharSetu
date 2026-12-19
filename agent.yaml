@@ -31,6 +31,7 @@ commands:
   test_auth: npm run verify:integration
   test_claims: npm run verify:donations
   test_operations: npm run verify:operations
+  test_passwords: npm run verify:passwords
   test_browser: npm run verify:ui
   test_production: npm run verify:production
 

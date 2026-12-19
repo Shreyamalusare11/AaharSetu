@@ -1,3 +1,4 @@
+import {PasswordForm} from "./Passwords";
 import Dashboard from "./dashboard/Dashboard";
 import { useState, type FormEvent } from "react";
 import { LayoutDashboard, LogOut, UserRound } from "lucide-react";
@@ -57,6 +58,7 @@ export default function Workspace({ account, user, profile, save, logout }: {
       </nav>
       <main id="main">
         <Profile user={user} save={save}/>
+        <section className="card mt-6"><h2 className="text-left text-2xl mb-2">Change password</h2><PasswordForm account={account}/></section>
       </main>
     </div>}
   </div>;

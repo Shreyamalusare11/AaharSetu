@@ -54,6 +54,7 @@ export default function Access({ register = false, enter, notice }: {
         <Field type="email" name="email" label="Email address" autoComplete="email" maxLength={320} required/>
         <Field type="password" name="password" label="Password" autoComplete={register ? "new-password" : "current-password"}
           minLength={register ? 12 : 1} maxLength={72} required hint={register ? "At least 12 characters, up to 72 UTF-8 bytes." : undefined}/>
+        {!register && <Link className="text-link justify-self-end" to="/forgot-password">Forgot password?</Link>}
         <Feedback error={error}/>
         <button className="btn" disabled={busy}>{busy ? "Please wait…" : register ? "Create account" : "Log in"} <ArrowRight/></button>
       </form>

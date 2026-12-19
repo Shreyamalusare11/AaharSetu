@@ -18,6 +18,8 @@
 - `npm run verify:integration`, `npm run verify:donations`, `npm run verify:operations`, `npm run verify:ui`: real API workflows and browser checks.
 - `npm run verify:production`: built SPA, headers and offline fallback check after a build.
 
+- Run `npm run verify:passwords` with loopback SMTP only. Never log recovery links or secrets. Obtain approval before configuring external email services.
+
 ## Conventions
 
 - Use strict TypeScript, ESM imports, and explicit module boundaries.

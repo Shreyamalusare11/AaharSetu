@@ -14,7 +14,7 @@ export function Field({ label, hint, ...input }: InputHTMLAttributes<HTMLInputEl
     <div className="relative">
       <input {...input} id={input.name} type={visible ? "text" : input.type}
         className={password ? "pr-12" : ""} aria-describedby={hint ? input.name + "-hint" : undefined}/>
-      {password && <button type="button" className="reveal" aria-label={visible ? "Hide password" : "Show password"}
+      {password && <button type="button" className="reveal" aria-label={(visible ? "Hide " : "Show ") + label.toLowerCase()}
         onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={19}/> : <Eye size={19}/>}</button>}
     </div>
     {hint && <small id={input.name + "-hint"}>{hint}</small>}

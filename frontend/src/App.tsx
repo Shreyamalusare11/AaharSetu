@@ -1,3 +1,4 @@
+import {Recovery} from "./Passwords";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { auth, AuthError, home, type Session, type User } from "./auth";
@@ -28,12 +29,21 @@ function Pages() {
       active = false;
     };
   }, []);
+  useEffect(()=>{
+    const finish=()=>{
+      setSession(null);
+      setNotice("Password updated. Log in with your new password.");
+      navigate("/login",{replace:true});
+    };
+    window.addEventListener("password-updated",finish);
+    return ()=>window.removeEventListener("password-updated",finish);
+  },[navigate]);
   const duration = session?.expiresIn;
   const dashboard = session && home(session.user.role);
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title =
+    document.title = pathname==="/forgot-password" ? "Forgot password | AaharSetu" : pathname==="/reset-password" ? "Reset password | AaharSetu" :
       (pathname === "/"
         ? "Food rescue network"
         : pathname.startsWith("/dashboard")
@@ -132,6 +142,8 @@ function Pages() {
         Skip to content
       </a>
       <Suspense fallback={<p role="status" className="wrap py-12">Loading workspace...</p>}><Routes>
+        <Route path="/forgot-password" element={<Recovery/>}/>
+        <Route path="/reset-password" element={<Recovery reset/>}/>
         <Route path="/" element={<Landing dashboard={dashboard || undefined} />} />
         <Route
           path="/login"

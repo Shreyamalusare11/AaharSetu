@@ -42,7 +42,7 @@ if(env.NODE_ENV==="production"){
   const dist=fileURLToPath(new URL("../../frontend/dist/",import.meta.url));
   app.use("/assets",express.static(dist+"assets",{immutable:true,maxAge:"1y"}));
   app.use(express.static(dist,{index:false,maxAge:0}));
-  app.get(["/","/login","/register","/profile","/dashboard","/dashboard/:role"],(_req,res)=>{
+  app.get(["/","/login","/forgot-password","/reset-password","/register","/profile","/dashboard","/dashboard/:role"],(_req,res)=>{
     res.set("Cache-Control","no-cache").sendFile("index.html",{root:dist});
   });
 }
