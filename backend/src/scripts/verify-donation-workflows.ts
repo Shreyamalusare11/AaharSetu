@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { app } from "../app.js";
+import { env } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
+
+if (env.NODE_ENV === "production") throw new Error("Use a development database.");
 
 const server = createServer(app);
 const suffix = randomUUID();

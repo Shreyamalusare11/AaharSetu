@@ -31,7 +31,7 @@ export default function Access({ register = false, enter, notice }: {
   return <main className="access wrap" id="main">
     <div className="access-art">
       <Brand/>
-      <img className="art" src="/rescue.webp" width="1402" height="1122" alt=""/>
+      <img className="art" src="/rescue.webp" width="1000" height="1122" alt=""/>
       <p>Rescue food. Nourish <em>lives.</em></p>
     </div>
     <div className="form-wrap">

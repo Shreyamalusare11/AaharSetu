@@ -1,0 +1,179 @@
+/* The editorial palette is local to the public homepage. */
+.landing {
+  --charcoal: #171713;
+  --cream: #fff8f1;
+  --gold: #ffbd32;
+  --line: #ded7c6;
+  background: var(--cream);
+  color: var(--charcoal);
+  position: relative;
+}
+.landing .wrap { width: min(90%, 1320px) }
+.landing .site {
+  position: absolute;
+  inset: 0 0 auto;
+  color: var(--cream);
+  background: transparent;
+  border-color: #fff5d927;
+}
+.landing .brand { color: var(--cream); letter-spacing: -.045em; font-weight: 720 }
+.landing .brand img { filter: hue-rotate(-54deg) brightness(1.65) }
+.landing .bar nav.open { background: var(--charcoal) }
+.landing .bar nav a, .landing .login { font-weight: 550; text-decoration-color: var(--gold) }
+.landing .bar nav a:first-child { color: var(--gold); border-color: var(--gold) }
+.landing :is(.site, .feast, footer, #join) :focus-visible { outline-color: var(--gold) }
+.landing .btn {
+  background: var(--gold);
+  color: #21190c;
+  font-weight: 720;
+  gap: .75rem;
+  white-space: nowrap;
+}
+.landing .btn:hover { background: #ffd391 }
+.landing .btn.secondary {
+  background: #17171355;
+  color: var(--cream);
+  border: 2px solid white;
+}
+.landing .btn.secondary:hover { background: #faf6eb21; border-color: var(--cream) }
+.landing .feast {
+  background: var(--charcoal);
+  color: var(--cream);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.landing .feast-photo {
+  position: absolute;
+  z-index: -2;
+  bottom: 0;
+  right: 0;
+  width: 120%;
+  max-width: none;
+  height: auto;
+}
+
+.landing .feast::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to top, transparent 54vw, var(--charcoal) 100vw);
+}
+
+.landing .feast-copy { padding: 6.4rem 0 82vw }
+.landing :is(h1,h2,h3,.role h3,.steps h3) { font-family: DM,sans-serif; font-weight: 800 }
+.landing .feast h1 {
+  font-size: 12vw;
+  line-height: 1.02;
+  letter-spacing: -.04em;
+  margin: 0 0 .3em;
+  color: white;
+}
+.landing .feast em { color: var(--gold); font-style: normal }
+.landing .intro { color: white; font-size: 4.45vw; font-weight: 550; line-height: 1.4; margin-bottom: 1.3em }
+.landing .feast-actions { display: flex; flex-wrap: wrap; gap: 1rem }
+.landing .feast-actions .btn { gap: .4em; padding: .7em 1.5em }
+.landing .secondary svg { width: 1em; height: 1em }
+.landing .impact { position: relative; width: min(92%,1350px); text-align: center }
+.highlights {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  background: linear-gradient(#fffcf6,#fff6e8);
+  box-shadow: 0 5px 22px #55391530;
+  border-radius: clamp(14px,2vw,28px);
+  margin: max(-5.2vw,-76px) auto 3.2%;
+  padding: 3% 2%;
+  text-align: left;
+}
+.highlights li { display: flex; align-items: center; justify-content: center; gap: .6em; font-size: clamp(1rem,2.4vw,2rem); font-weight: 800; line-height: 1.1 }
+.highlights li+li { border-left: 1px solid #eddfce }
+.highlights small { display: block; font-size: max(.64em,12px); font-weight: 550; margin-top: .3em }
+.highlights svg { width: 1.95em; height: 1.95em; color: #346737; fill: #abc763; stroke-width: 1.5 }
+.highlights li:nth-child(2) svg { fill: #ffbf50 }
+.highlights li:nth-child(3) svg { fill: #eb5743; color: #ac3524 }
+.landing .impact h2 { margin: 0 0 .15em; font-size: clamp(1.5rem,3.4vw,3rem); font-weight: 800 }
+.impact p { font-size: clamp(.9rem,1.9vw,1.35rem); color: #29251e; font-weight: 500 }
+.impact-photos { display: grid; grid-template-columns: repeat(3,1fr); gap: 2.5%; margin-top: 2.3% }
+.impact-photos figure { position: relative; overflow: hidden; aspect-ratio: 1.23; border-radius: clamp(14px,2.5vw,32px) }
+.impact-photos img { width: 100%; height: 100%; object-fit: cover; object-position: center 25% }
+.impact-photos figcaption {
+  position: absolute; inset: auto 0 0; padding: 15% 0 4%;
+  background: linear-gradient(transparent,#180e04d9 65%);
+  color: white; font-weight: 700; font-size: min(2.23vw,2rem);
+}
+.landing .band { background: var(--cream) }
+.landing .section { padding-block: clamp(3.2rem, 5.1vw, 6.5rem) }
+.landing h2 { font-weight: 510; font-size: clamp(2.1rem, 3.8vw, 3.7rem); margin-bottom: clamp(2rem,3.8vw,4rem) }
+.landing .flourish { display: flex; justify-content: center; align-items: center; gap: .5em }
+.landing .flourish::before, .landing .flourish::after { content: ""; height: 1px; width: 1.25em; background: #bea16c }
+.landing .steps { gap: 2rem }
+.landing .steps p, .landing details p { color: #57594f }
+.landing .steps .step-icon { background: #eee8d9; color: #27573c; width: 72px; height: 72px }
+.landing .steps .step-icon span { background: var(--charcoal); color: var(--gold); font-size: .8rem }
+.landing .steps li:not(:last-child)::after { display: none }
+.landing .steps h3, .landing .role h3 { font-family: var(--font-serif); font-weight: 550; font-size: 1.4rem }
+.landing #join, .landing footer { background: var(--charcoal); color: var(--cream) }
+.landing .role { background: #22221d; border-color: #ffffff26; border-radius: 1.1rem; color: var(--cream) }
+.landing .role:hover { border-color: var(--gold); background: #2a2921 }
+.landing .role svg { color: var(--gold) }
+.landing .role p { color: #d7d4ca }
+.landing #faq { max-width: 800px; padding-block: clamp(3.2rem, 6vw, 7rem) }
+.landing details { border-color: var(--line) }
+.landing details:last-of-type { border-bottom: 1px solid var(--line) }
+.landing summary { font-size: clamp(1rem, 1.4vw, 1.17rem) }
+.landing summary svg { color: #89570d }
+.landing footer a:last-child { font-size: .9rem }
+@media (max-width: 399px) {
+  .landing .wrap { width: 90% }
+  .landing .feast-actions { gap: .5rem }
+  .landing .feast-actions .btn { font-size: .82rem; padding-inline: .68rem; gap: .36rem }
+  .landing .flourish::before, .landing .flourish::after { width: .7em }
+}
+
+@media (max-width: 579px) {
+  .landing .feast-photo { width: 157% }
+  .highlights { grid-template-columns: 1fr 1fr; gap: 1rem 0; padding: 1rem 0; margin: -9vw auto 1.7rem }
+  .highlights li:nth-child(3) { border: none }
+  .highlights li span { min-width: 4.6rem }
+  .impact-photos { grid-template-columns: 1fr; gap: 1rem; margin: 1rem auto 0; max-width: 405px }
+  .impact-photos figcaption { font-size: 1.3rem }
+}
+@media (min-width: 580px) {
+  .landing .feast-photo { height: 100%; width: 100%; object-fit: cover; object-position: right center }
+  .landing .feast::before { background: linear-gradient(#100e0b88,transparent 23%),linear-gradient(90deg,#17130899,#17130866 42%,transparent 60%) }
+  .landing .feast-copy { padding: min(17.5vw,257px) 0 min(9.2vw,135px) }
+  .landing .feast h1 { font-size: min(6.8vw,100px) }
+  .landing .intro { font-size: min(2.22vw,30px) }
+  .landing .feast-actions { gap: min(1.8vw,24px) }
+  .landing .feast-actions .btn { font-size: min(1.85vw,22px); min-height: max(40px, min(5.4vw,68px)); padding: .45em 1.6em }
+}
+@media (min-width: 1000px) {
+  .landing .bar nav.open { background: transparent }
+  .landing .bar .btn { padding-inline: 1.65rem }
+  .landing .steps { gap: 0 }
+  .landing .steps li { padding: 0 1.35rem }
+  .landing .steps li+li { border-left: 1px solid var(--line) }
+}
+@media (min-width: 1480px) {
+  .landing .feast-photo { width: 1480px; left: 50%; transform: translateX(-50%); mask-image: linear-gradient(90deg,transparent,black 10%,black 97%,transparent) }
+}
+
+@media (min-width: 580px) and (max-width: 999px) {
+  .landing .bar { min-height: 10vw }
+  .landing .bar nav, .landing .bar nav.open {
+    display: flex; position: static; width: auto; padding: 0; gap: 2vw;
+    background: transparent; box-shadow: none;
+  }
+  .landing .menu { display: none }
+  .landing .bar .brand { font-size: 2.55vw; gap: .6vw }
+  .landing .brand img { width: 4.3vw }
+  .landing .bar nav a, .landing .login { font-size: max(11px,1.55vw) }
+  .landing .actions { gap: 1.6vw }
+  .landing .bar .btn { display: inline-flex; font-size: max(11px,1.75vw); padding: .4em 1.25em; min-height: 32px }
+  .landing .feast-actions .btn { min-height: 32px }
+  .highlights { padding-block: 2.4% }
+  .landing .impact h2 { font-size: 3.4vw }
+  .landing .impact p { font-size: 2vw }
+}

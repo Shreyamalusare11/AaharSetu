@@ -155,7 +155,8 @@ try {
     assert.deepEqual(issues, []);
   }
   const user = await prisma.user.findUniqueOrThrow({ where: { id: ids[3] } });
-  await page.goto(url + "login");
+  // The first navigation includes Vite's cold dependency build on Windows.
+  await page.goto(url + "login", { timeout: 60000 });
   await page.getByText("Forgot password?", { exact: true }).click();
   await fill("email", user.email);
   await check();

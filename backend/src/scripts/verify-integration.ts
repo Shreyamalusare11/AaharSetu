@@ -8,6 +8,8 @@ import { env } from "../config/env.js";
 import { requireAuth, requireRoles } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 
+if (env.NODE_ENV === "production") throw new Error("Use a development database.");
+
 app.get("/_verification/admin", requireAuth, requireRoles("ADMIN"), (_request, response) => response.json({ allowed: true }));
 app.get("/_verification/donor", requireAuth, requireRoles("DONOR"), (_request, response) => response.json({ allowed: true }));
 app.get("/_verification/ngo", requireAuth, requireRoles("NGO"), (_request, response) => response.json({ allowed: true }));

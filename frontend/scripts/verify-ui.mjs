@@ -43,7 +43,7 @@ try {
       const brand = await page.locator("header .brand").boundingBox();
       const actions = await page.locator(".actions").boundingBox();
       assert(brand.x + brand.width < actions.x, "Header collision at " + width);
-      assert.equal(await page.locator(".signup").isVisible(), width >= 600);
+      assert.equal(await page.locator(".signup").isVisible(), width >= 580);
     }
     if (process.env.UI_SCREENSHOTS) await page.screenshot({ path: "frontend/dist/" + name + width + ".png" });
     await page.addScriptTag({ content: axe.source });
@@ -52,8 +52,9 @@ try {
     })).violations.map(v => [v.id, v.nodes.map(n => n.target)]));
     assert.deepEqual(violations, [], name + " " + width + " " + JSON.stringify(violations));
   }
-  await page.goto(url);
-  for (const width of [1440,1024,820,768,390,320]) await check("home", width, 900);
+  // Allow Vite to build dependencies without extending interaction timeouts.
+  await page.goto(url, { timeout: 60000 });
+  for (const width of [1440,1024,820,768,600,590,580,579,390,320]) await check("home", width, 900);
   await button("Main menu").click();
   await page.locator("#public-nav a:focus").waitFor();
   await page.keyboard.press("Escape");
