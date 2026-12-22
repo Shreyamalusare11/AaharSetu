@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { LocateFixed } from "lucide-react";
 import { Feedback, Field } from "../ui";
-import { categories, local, units, useAction, words, type Need } from "./data";
+import { categories, local, units, useAction, words, type Food, type Need } from "./data";
 
 export function Options({ items }: { items: string[] }) {
   return items.map((value) => (
@@ -62,7 +62,7 @@ function Coordinates({ need }: { need?: Need }) {
   );
 }
 
-export default function ListingForm({ need, close }: { need?: Need; close: () => void }) {
+export default function ListingForm({ need, donation, close }: { need?: Need; donation?: Food; close: () => void }) {
   const { request, busy, error, run, donor } = useAction();
   const [uploads] = useState(() => new Map<File, string>());
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -89,20 +89,20 @@ export default function ListingForm({ need, close }: { need?: Need; close: () =>
         if (preparedAt > new Date() || consumptionDeadline <= new Date())
           throw new Error("Preparation must be in the past and consumption deadline in the future.");
         const photos = form.getAll("photos") as File[];
-        if (photos.length > 8 || photos.some((f) => f.size > 5242880 || !f.size))
-          throw new Error("Choose 1–8 photos up to 5 MB each.");
-        const photoUrls: string[] = [];
+        if (photos.length + (donation?.photoUrls.length ?? 0) > 8 || photos.some((f) => f.size > 5242880 || !f.size))
+          throw new Error("Choose photos so the listing has 1–8 total, up to 5 MB each.");
+        const photoUrls: string[] = [...(donation?.photoUrls ?? [])];
         for (const file of photos) {
           const url = uploads.get(file) ?? (await request<{ url: string }>("photos", "POST", file)).url;
           uploads.set(file, url);
           photoUrls.push(url);
         }
-        await request("donations", "POST", {
+        const payload = {
           ...base,
           preparedAt,
           consumptionDeadline,
           photoUrls,
-          pickupLocation: location,
+          ...(!donation ? { pickupLocation: location } : {}),
           description: val("description"),
           storageDetails: val("storageDetails"),
           pickupAddress: val("pickupAddress"),
@@ -111,16 +111,17 @@ export default function ListingForm({ need, close }: { need?: Need; close: () =>
             .map((a) => a.trim())
             .filter(Boolean),
           dietClassification: val("dietClassification"),
-          safetyDeclarationAccepted: form.has("safety"),
-          allergenDeclarationAccepted: form.has("declare"),
-        });
+          safetyDeclarationAccepted: true,
+          allergenDeclarationAccepted: true,
+        };
+        await request(donation ? "donations/" + donation.id : "donations", donation ? "PATCH" : "POST", payload);
       }
       close();
     });
   }
   return (
     <section className="card">
-      <h2>{donor ? "New donation" : need ? "Edit requirement" : "New requirement"}</h2>
+      <h2>{donor ? donation ? "Edit donation" : "New donation" : need ? "Edit requirement" : "New requirement"}</h2>
       <form onSubmit={submit} aria-busy={busy}>
         <Field
           name="title"
@@ -128,11 +129,11 @@ export default function ListingForm({ need, close }: { need?: Need; close: () =>
           required
           minLength={3}
           maxLength={180}
-          defaultValue={need?.title}
+          defaultValue={donation?.title ?? need?.title}
         />
         <label>
           Category
-          <select name="category" defaultValue={need?.category}>
+            <select name="category" defaultValue={donation?.category ?? need?.category}>
             <Options items={categories} />
           </select>
         </label>
@@ -145,11 +146,11 @@ export default function ListingForm({ need, close }: { need?: Need; close: () =>
             step=".001"
             max={999999999}
             required
-            defaultValue={need?.quantity}
+            defaultValue={donation?.quantity ?? need?.quantity}
           />
           <label>
             Unit
-            <select name="unit" defaultValue={need?.unit}>
+            <select name="unit" defaultValue={donation?.unit ?? need?.unit}>
               <Options items={units} />
             </select>
           </label>
@@ -158,36 +159,38 @@ export default function ListingForm({ need, close }: { need?: Need; close: () =>
           <>
             <label>
               Food type
-              <select name="dietClassification" required defaultValue="">
+              <select name="dietClassification" required defaultValue={donation?.dietClassification ?? ""}>
                 <option value="">Choose a classification</option>
                 <Options items={["VEGETARIAN", "NON_VEGETARIAN"]} />
               </select>
             </label>
-            <Field label="Description (optional)" name="description" maxLength={5000} />
+            <Field label="Description (optional)" name="description" maxLength={5000} defaultValue={donation?.description ?? ""} />
             <Field
               label="Food photos"
               name="photos"
               type="file"
               accept="image/png,image/jpeg,image/webp"
               multiple
-              required
-              hint="1–8 public photos, up to 5 MB each. Avoid faces and personal details."
+              required={!donation}
+              hint={donation ? `${donation.photoUrls.length} existing photo(s) retained. Add up to ${Math.max(0, 8-donation.photoUrls.length)} more, up to 5 MB each.` : "1–8 public photos, up to 5 MB each. Avoid faces and personal details."}
             />
-            <Field label="Prepared at" name="preparedAt" type="datetime-local" required />
-            <Field label="Consumption deadline" name="consumptionDeadline" type="datetime-local" required />
+            <Field label="Prepared at" name="preparedAt" type="datetime-local" required defaultValue={donation ? local(donation.preparedAt) : undefined} />
+            <Field label="Consumption deadline" name="consumptionDeadline" type="datetime-local" required defaultValue={donation ? local(donation.consumptionDeadline) : undefined} />
             <Field
               label="Storage and handling"
               name="storageDetails"
               minLength={3}
               maxLength={1000}
               required
+              defaultValue={donation?.storageDetails}
             />
             <Field
               label="Allergens"
               name="allergens"
+              defaultValue={donation?.allergens.join(", ")}
               hint="Separate with commas. Leave blank only if there are none."
             />
-            <Field label="Pickup address" name="pickupAddress" minLength={5} maxLength={500} required />
+            <Field label="Pickup address" name="pickupAddress" minLength={5} maxLength={500} required defaultValue={donation?.pickupAddress} />
           </>
         ) : (
           <Field
@@ -197,8 +200,8 @@ export default function ListingForm({ need, close }: { need?: Need; close: () =>
             defaultValue={need?.neededBy ? local(need.neededBy) : ""}
           />
         )}
-        <Coordinates need={need} />
-        {donor && (
+        {!donation && <Coordinates need={need} />}
+        {donor && !donation && (
           <>
             <label className="tick">
               <input name="safety" type="checkbox" required />I confirm the food was handled safely and the
@@ -212,7 +215,7 @@ export default function ListingForm({ need, close }: { need?: Need; close: () =>
         <Feedback error={error} />
         <div className="tools">
           <button className="btn" disabled={busy}>
-            {busy ? "Saving…" : donor ? "Publish donation" : "Save requirement"}
+            {busy ? "Saving…" : donor ? donation ? "Save donation" : "Publish donation" : "Save requirement"}
           </button>
           <button type="button" className="minor" disabled={busy} onClick={close}>
             Cancel

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Feedback } from "../ui";
-import { date, useAction, words, type Match, type Need } from "./data";
+import { date, useAction, words, type Food, type Match, type Need } from "./data";
 import { Options } from "./ListingForm";
 
-export function Discover({ needs, tick, selected }: { needs: Need[]; tick: number; selected: string }) {
+export function Discover({ needs, tick, selected, availableFoods = [] }: { needs: Need[]; tick: number; selected: string; availableFoods?: Food[] }) {
   const { request, go, run, error, busy } = useAction();
   const [category, setCategory] = useState("");
   const [choice, setChoice] = useState(selected);
   const [radius, setRadius] = useState("25");
   const [results, setResults] = useState<{ path: string; matches: Match[] }>();
   const [failure, setFailure] = useState("");
+  const [pendingClaim, setPendingClaim] = useState<{ food: Match; quantity: number }>();
   const keys = useRef(new Map<string, string>());
   const open = needs.filter(
     (n) =>
@@ -40,6 +41,9 @@ export function Discover({ needs, tick, selected }: { needs: Need[]; tick: numbe
   }, [path, request, tick]);
   const matches = results?.path === path ? results.matches : undefined;
   function claim(food: Match, quantity: number) {
+    setPendingClaim({ food, quantity });
+  }
+  function confirmClaim(food: Match, quantity: number) {
     const data = { donationId: food.id, requirementId: need.id, quantity };
     const identity = JSON.stringify(data);
     const key = keys.current.get(identity) ?? crypto.randomUUID();
@@ -101,6 +105,7 @@ export function Discover({ needs, tick, selected }: { needs: Need[]; tick: numbe
           {need.remaining} {need.unit.toLowerCase()} needed at {need.location?.latitude},{" "}
           {need.location?.longitude}
         </strong>
+        <small>{availableFoods.length} eligible donation listings currently available across the network.</small>
         <p>
           Matches use your requirement’s location, category and unit. Claims are first come, first served.
         </p>
@@ -169,6 +174,7 @@ export function Discover({ needs, tick, selected }: { needs: Need[]; tick: numbe
           </form>
         </article>
       ))}
+      {pendingClaim && <div className="workspace-dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setPendingClaim(undefined); }}><section className="workspace-dialog" role="alertdialog" aria-modal="true" aria-labelledby="claim-dialog-title" aria-describedby="claim-dialog-description"><p className="workspace-eyebrow">Confirm allocation</p><h2 id="claim-dialog-title">Claim {pendingClaim.quantity} {pendingClaim.food.unit.toLowerCase()}?</h2><p id="claim-dialog-description">This first come, first served claim reserves {pendingClaim.food.title} for “{need.title}”. Check pickup location, preparation time, consumption deadline, storage and declared allergens before continuing.</p><div className="tools"><button className="btn" disabled={busy} onClick={() => { const claim = pendingClaim; setPendingClaim(undefined); confirmClaim(claim.food, claim.quantity); }}>Confirm claim</button><button className="minor" disabled={busy} onClick={() => setPendingClaim(undefined)}>Go back</button></div></section></div>}
     </>
   );
 }

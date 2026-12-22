@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
+import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import axe from "axe-core";
 import { createServer } from "vite";
@@ -12,8 +13,12 @@ import bcrypt from "bcryptjs";
 import { app } from "../../backend/src/app.ts";
 import { env } from "../../backend/src/config/env.ts";
 import { prisma } from "../../backend/src/lib/prisma.ts";
+import { assertIsolatedVerificationDatabase } from "../../backend/src/scripts/assert-test-database.ts";
 
 if (env.NODE_ENV === "production") throw new Error("Use a development database.");
+assertIsolatedVerificationDatabase(env.DATABASE_URL);
+const evidenceDir = fileURLToPath(new URL("../evidence/round07/", import.meta.url));
+if (process.env.UI_SCREENSHOTS) mkdirSync(evidenceDir, { recursive: true });
 const api = app.listen(0, "127.0.0.1");
 const prefix = "ui-" + randomUUID();
 const password = randomUUID() + "Aa1!";
@@ -32,6 +37,16 @@ try {
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.name));
+  page.on("requestfailed", request => {
+    const reason = request.failure()?.errorText || "request failed";
+    // Chromium reports navigation-cancelled requests as failed even when the destination page loads the same asset.
+    if (reason !== "net::ERR_ABORTED") errors.push(`${request.method()} ${request.url()}: ${reason}`);
+  });
+  page.on("console", message => {
+    const text = message.text();
+    // Expected negative authentication checks deliberately produce browser HTTP 401 console messages.
+    if (message.type() === "error" && !/status of 401 \(Unauthorized\)/.test(text)) errors.push(`console: ${text}`);
+  });
   const button = name => page.getByRole("button", { name, exact: true });
   const field = name => page.locator('input[name="' + name + '"]');
   async function check(name, width, height) {
@@ -45,11 +60,11 @@ try {
       assert(brand.x + brand.width < actions.x, "Header collision at " + width);
       assert.equal(await page.locator(".signup").isVisible(), width >= 580);
     }
-    if (process.env.UI_SCREENSHOTS) await page.screenshot({ path: "frontend/dist/" + name + width + ".png" });
+    if (process.env.UI_SCREENSHOTS) await page.screenshot({ path: evidenceDir + name + width + ".png", timeout: 30000 });
     await page.addScriptTag({ content: axe.source });
     const violations = await page.evaluate(async () => (await window.axe.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
-    })).violations.map(v => [v.id, v.nodes.map(n => n.target)]));
+    })).violations.map(v => [v.id, v.nodes.map(n => ({ target: n.target, html: n.html, failureSummary: n.failureSummary }))]));
     assert.deepEqual(violations, [], name + " " + width + " " + JSON.stringify(violations));
   }
   // Allow Vite to build dependencies without extending interaction timeouts.
@@ -62,6 +77,7 @@ try {
   await page.goto(url + "dashboard/admin");
   await page.waitForURL("**/login");
   await check("login", 390, 844);
+  await check("login", 1440, 900);
   await field("email").fill(emails[0]);
   await field("password").fill(password);
   await button("Log in").click();
@@ -85,13 +101,27 @@ try {
     await field("email").fill(emails[i]);
     await field("password").fill(password);
     await button(i === 3 ? "Log in" : "Create account").click();
-    await page.waitForURL("**/dashboard/" + role);
+    try {
+      await page.waitForURL("**/dashboard/" + role, { timeout: 20000 });
+    } catch (error) {
+      const state = await page.evaluate(() => ({ url: location.href, alerts: [...document.querySelectorAll('[role="alert"]')].map(node => node.textContent?.trim()),
+        invalid: [...document.querySelectorAll("form input")].filter(node => !node.checkValidity()).map(node => ({name:node.name,validity:node.validity.tooShort?"tooShort":node.validationMessage})),
+        submitDisabled: document.querySelector("form button[type=submit]")?.disabled }));
+      throw new Error(`Registration/login did not reach ${role}: ${JSON.stringify(state)}`, { cause: error });
+    }
     await check("overview", i === 0 ? 390 : 1024, 800);
     const cookie=(await page.context().cookies()).find(c=>c.name==="aaharsetu");
     assert(cookie?.httpOnly && cookie.sameSite==="Strict");
     assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
     await page.reload();
-    await page.getByRole("navigation",{name:"Workspace"}).waitFor();
+    if (i === 0) {
+      await button("Open navigation").click();
+      await page.getByRole("dialog", { name: "Workspace navigation" }).waitFor();
+      await page.getByRole("navigation", { name: "Workspace navigation" }).waitFor();
+      await page.keyboard.press("Escape");
+    } else {
+      await page.getByRole("navigation", { name: "Workspace navigation" }).waitFor();
+    }
     if (i === 0) {
       assert.equal((await page.request.post(url+"api/auth/logout")).status(),403);
       assert.equal((await page.request.get(url+"api/auth/profile",{headers:{"X-AaharSetu":"web","X-Account":randomUUID()}})).status(),401);
@@ -101,15 +131,19 @@ try {
         dispatchEvent(new PopStateEvent("popstate"));
       });
       await page.waitForURL("**/dashboard/donor");
-      await page.getByRole("link", { name: "Profile", exact: true }).click();
+      await button("Open navigation").click();
+      await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Profile", exact: true }).click();
       await check("profile", 390, 844);
       await field("displayName").fill("Updated name");
       await field("phone").fill("1234567890");
-      await button("Save changes").click();
-      await page.getByText("Profile saved.").waitFor();
+      await button("Save personal information").click();
+      await page.getByText("Profile saved successfully.").waitFor();
       assert.equal((await prisma.user.findUniqueOrThrow({ where: { email: emails[i] } })).displayName, "Updated name");
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await check("profile", 1280, 900);
     }
-    await button("Log out").click();
+    await page.locator(".workspace-account-menu > summary").click();
+    await button("Sign out").click();
     await page.waitForURL("**/login");
     assert(!(await page.context().cookies()).some(c=>c.name==="aaharsetu"));
     assert.equal(await prisma.authSession.count({ where: { user: { email: emails[i] }, revokedAt: null } }), 0);

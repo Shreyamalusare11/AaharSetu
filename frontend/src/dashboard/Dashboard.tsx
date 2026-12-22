@@ -1,20 +1,11 @@
 import {lazy} from "react";
 const Admin=lazy(()=>import("./Admin"));
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import {
-  Bell,
-  ClipboardList,
-  History,
-  LayoutDashboard,
-  MapPin,
-  Plus,
-  RefreshCw,
-  Truck,
-  UserRound,
-} from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Bell, Building2, Check, CircleUserRound, PackageCheck, ShieldAlert, Utensils, Plus, RefreshCw } from "lucide-react";
 import { label, type User } from "../auth";
 import { Feedback } from "../ui";
+import { ConfirmationDialog, WorkspaceImage } from "../workspace/components";
 import {
   api,
   Context,
@@ -30,48 +21,46 @@ import {
 import ListingForm from "./ListingForm";
 import { Discover } from "./Discover";
 import Pickup from "./Pickup";
+import { PartnerAssignments, PartnerOverview } from "./Partner";
+import { RoleOverview } from "./RoleOverview";
 import "./dashboard.css";
 
 type Summary = { donations: Food[]; impact: Record<string, string> };
-type Data = { donorData?: Summary; needs: Need[]; notices: Notice[]; allocations: Allocation[] };
-function Inbox({ items }: { items: Notice[] }) {
-  const { request, run, busy, error } = useAction();
+type Data = { donorData?: Summary; availableFoods: Food[]; needs: Need[]; notices: Notice[]; unreadCount: number; allocations: Allocation[] };
+function Inbox({ items, unreadCount }: { items: Notice[]; unreadCount: number }) {
+  const { request, run, busy, error, refresh } = useAction();
+  const [view, setView] = useState<"ALL" | "UNREAD">("ALL");
+  const visible = items.filter(n => view === "ALL" || n.status === "UNREAD");
+  const groups = visible.reduce<Record<string, Notice[]>>((all, notice) => {
+    const age = Math.floor((Date.now() - Date.parse(notice.createdAt)) / 86400000);
+    const group = age < 1 ? "Today" : age < 2 ? "Yesterday" : age < 7 ? "This week" : "Earlier";
+    (all[group] ||= []).push(notice);
+    return all;
+  }, {});
+  const icon = (kind = "") => kind.includes("SAFETY") ? ShieldAlert : kind.includes("CLAIM") || kind.includes("DONATION") ? Utensils : kind.includes("DELIVERY") ? PackageCheck : kind.includes("ORGANIZATION") ? Building2 : kind.includes("ACCOUNT") ? CircleUserRound : Bell;
   return (
-    <>
-      <Feedback error={error} />
-      {!items.length && <p className="card">No notifications yet.</p>}
-      {items.map((n) => (
-        <article className="card" key={n.id}>
-          <div className="row">
-            <strong>{n.title}</strong>
-            <small>{date(n.createdAt)}</small>
-          </div>
-          <p>{n.body}</p>
-          {n.status === "UNREAD" && (
-            <button
-              className="minor"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  await request("operations/notifications/" + n.id + "/read", "PATCH");
-                })
-              }
-            >
-              Mark as read
-            </button>
-          )}
-        </article>
-      ))}
-    </>
+    <section className="notification-centre">
+      <header className="notification-heading"><div><p className="workspace-eyebrow">Updates</p><h2>Your notifications</h2><p>{unreadCount} unread · newest first · showing up to 100 recent records</p></div><span className="workspace-status workspace-status-info">{items.length} shown</span></header>
+      <div className="notification-filters" role="group" aria-label="Filter notifications"><button className={view === "ALL" ? "is-active" : ""} aria-pressed={view === "ALL"} onClick={() => setView("ALL")}>All recent notifications</button><button className={view === "UNREAD" ? "is-active" : ""} aria-pressed={view === "UNREAD"} onClick={() => setView("UNREAD")}>Unread ({unreadCount})</button></div>
+      <Feedback error={error}/>
+      {error && <button className="minor" onClick={refresh}>Retry loading</button>}
+      {!visible.length && <section className="workspace-empty-state"><Bell size={22}/><h2>{view === "UNREAD" && unreadCount > 0 ? "Older unread notifications" : items.length ? "No unread notifications" : "You’re all caught up"}</h2><p>{view === "UNREAD" && unreadCount > 0 ? "Your unread total includes older notifications beyond the 100 most recent records shown here." : items.length ? "Read notifications are available in the All recent notifications view." : "New donation, delivery, and account updates will appear here."}</p></section>}
+      {Object.entries(groups).map(([group, notices]) => <section key={group} className="notification-group"><h3>{group}</h3>{notices.map(n => { const Icon = icon(n.type); return <article className={"notification-record" + (n.status === "UNREAD" ? " is-unread" : "")} key={n.id}><span className="notification-icon"><Icon size={18}/></span><div className="notification-copy"><div className="notification-title-row"><h4>{n.title}</h4>{n.status === "UNREAD" && <span className="notification-unread-label"><span aria-hidden="true"/>Unread</span>}</div><p>{n.body}</p><time dateTime={n.createdAt}>{date(n.createdAt)}</time></div>{n.status === "UNREAD" && <button className="notification-read-button" disabled={busy} onClick={() => void run(async () => { await request("operations/notifications/" + n.id + "/read", "PATCH"); })} aria-label={"Mark read: “" + n.title + "”"}><Check size={16}/><span>Mark read</span></button>}</article>; })}</section>)}
+    </section>
   );
 }
 
 function Listings({ data, find }: { data: Data; find: (id: string) => void }) {
   const { request, run, busy, error, donor } = useAction();
   const [params, setParams] = useSearchParams();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [confirmation, setConfirmation] = useState<{ path: string; title: string; description: string }>();
   const edit = params.get("edit");
   const need = data.needs.find((n) => n.id === edit);
-  if (edit === "new" || need) return <ListingForm need={need} close={() => setParams({ tab: "list" })} />;
+  const donation = data.donorData?.donations.find(d => d.id === edit);
+  const filteredNeeds = data.needs.filter(n => (!search || `${n.title} ${n.category}`.toLowerCase().includes(search.toLowerCase())) && (statusFilter === "ALL" || n.status === statusFilter));
+  if (edit === "new" || need || donation) return <ListingForm need={need} donation={donation} close={() => setParams({ tab: "list" })} />;
   return (
     <>
       <div>
@@ -80,7 +69,9 @@ function Listings({ data, find }: { data: Data; find: (id: string) => void }) {
         </button>
       </div>
       <Feedback error={error} />
-      {data.donorData?.donations.map((d) => {
+      {donor && <div className="role-list-filters"><label>Search donations<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Food, address or category"/></label><label>Status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="ALL">All statuses</option><option value="AVAILABLE">Available</option><option value="DRAFT">Draft</option><option value="CANCELLED">Cancelled</option><option value="REJECTED">Rejected</option></select></label><span>{data.donorData?.donations.filter(d=>(!search || `${d.title} ${d.pickupAddress} ${d.category}`.toLowerCase().includes(search.toLowerCase())) && (statusFilter==="ALL" || d.status===statusFilter || statusFilter==="REJECTED"&&d.rejected)).length ?? 0} records</span></div>}
+      {!donor && <div className="role-list-filters"><label>Search requirements<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Requirement or category"/></label><label>Status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="ALL">All statuses</option><option value="OPEN">Open</option><option value="PARTIALLY_FULFILLED">Partially fulfilled</option><option value="FULFILLED">Fulfilled</option><option value="CANCELLED">Cancelled</option></select></label><span>{filteredNeeds.length} records</span></div>}
+      {data.donorData?.donations.filter(d=>(!search || `${d.title} ${d.pickupAddress} ${d.category}`.toLowerCase().includes(search.toLowerCase())) && (statusFilter==="ALL" || d.status===statusFilter || statusFilter==="REJECTED"&&d.rejected)).map((d) => {
         const status = d.rejected
           ? "Rejected"
           : d.safetyHold
@@ -97,7 +88,7 @@ function Listings({ data, find }: { data: Data; find: (id: string) => void }) {
             </div>
             <div className="photos">
               {d.photoUrls.map((src, i) => (
-                <img
+                <WorkspaceImage
                   key={i}
                   src={src}
                   alt={d.title + " photo " + (i + 1)}
@@ -121,23 +112,17 @@ function Listings({ data, find }: { data: Data; find: (id: string) => void }) {
               {d.storageDetails} · Allergens: {d.allergens.join(", ") || "None declared"}
             </p>
             {allocated === 0 && d.status === "AVAILABLE" && (
-              <button
-                className="minor"
-                disabled={busy}
-                onClick={() => {
-                  if (window.confirm("Delete this unused listing?"))
-                    void run(async () => {
-                      await request("donations/" + d.id, "DELETE");
-                    });
-                }}
-              >
+              <button className="minor" disabled={busy} onClick={() => setParams({tab:"list",edit:d.id})}>Edit donation</button>
+            )}
+            {allocated === 0 && d.status === "AVAILABLE" && (
+              <button className="minor" disabled={busy} onClick={() => setConfirmation({path:"donations/" + d.id,title:"Delete unused donation?",description:`“${d.title}” will be removed. This action cannot be undone.`})}>
                 Delete unused donation
               </button>
             )}
           </article>
         );
       })}
-      {data.needs.map((n) => (
+      {filteredNeeds.map((n) => (
         <article key={n.id} className="card stack">
           <div className="row">
             <h2>{n.title}</h2>
@@ -163,16 +148,7 @@ function Listings({ data, find }: { data: Data; find: (id: string) => void }) {
                 Edit
               </button>
               {n.remaining === n.quantity && (
-                <button
-                  className="minor"
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm("Delete this requirement?"))
-                      void run(async () => {
-                        await request("requirements/" + n.id, "DELETE");
-                      });
-                  }}
-                >
+                <button className="minor" disabled={busy} onClick={() => setConfirmation({path:"requirements/" + n.id,title:"Delete requirement?",description:`“${n.title}” will be removed because it has no allocations. This action cannot be undone.`})}>
                   Delete
                 </button>
               )}
@@ -183,15 +159,19 @@ function Listings({ data, find }: { data: Data; find: (id: string) => void }) {
       {!data.donorData?.donations.length && !data.needs.length && (
         <p className="card">No {donor ? "donations" : "requirements"} yet. Add your first one above.</p>
       )}
+      {!!data.needs.length && !donor && !filteredNeeds.length && <p className="card">No requirements match these filters.</p>}
+      <ConfirmationDialog open={!!confirmation} title={confirmation?.title || "Confirm deletion"} description={confirmation?.description || ""} confirmLabel="Delete" danger busy={busy} error={error} onClose={() => setConfirmation(undefined)} onConfirm={() => { if (confirmation) void run(async () => { await request(confirmation.path, "DELETE"); }).then(ok => { if (ok) setConfirmation(undefined); }); }}/>
     </>
   );
 }
 
-export default function Dashboard({ account, user }: { account: string; user: User }) {
+export default function Dashboard({ account, user, onUnread }: { account: string; user: User; onUnread: (count: number) => void }) {
   const [params, setParams] = useSearchParams();
   const [data, setData] = useState<Data>();
   const [failure, setFailure] = useState("");
   const [tick, setTick] = useState(0);
+  const [recordSearch, setRecordSearch] = useState("");
+  const [recordStatus, setRecordStatus] = useState("ALL");
   const request = useMemo(() => api(account), [account]);
   const donor = user.role === "DONOR";
   const admin = user.role === "ADMIN";
@@ -200,19 +180,19 @@ export default function Dashboard({ account, user }: { account: string; user: Us
   const refresh = () => setTick((v) => v + 1);
   const go = (tab: string) => setParams({ tab });
   const links = [
-    { id: "overview", title: "Overview", icon: LayoutDashboard },
+    { id: "overview", title: "Overview" },
     ...(admin
       ? [
-          { id: "organizations", title: "Organizations", icon: ClipboardList },
-          { id: "incidents", title: "Safety", icon: MapPin },
+          { id: "organizations", title: "Organizations" },
+          { id: "incidents", title: "Safety" },
         ]
       : partner
         ? []
-        : [{ id: "list", title: donor ? "Donations" : "Requirements", icon: ClipboardList }]),
-    ...(user.role === "NGO" ? [{ id: "discover", title: "Discover", icon: MapPin }] : []),
-    { id: "pickups", title: admin ? "Assignments" : partner ? "Deliveries" : "Pickups", icon: Truck },
-    { id: "history", title: "History", icon: History },
-    { id: "inbox", title: "Notifications", icon: Bell },
+        : [{ id: "list", title: donor ? "Donations" : "Requirements" }]),
+    ...(user.role === "NGO" ? [{ id: "discover", title: "Discover" }] : []),
+    { id: "pickups", title: admin ? "Assignments" : partner ? "Deliveries" : "Pickups" },
+    { id: "history", title: "History" },
+    { id: "inbox", title: "Notifications" },
   ].filter((l) => verified || ["overview", "inbox"].includes(l.id));
   const current = links.find((l) => l.id === params.get("tab")) || links[0];
   const tab = current.id;
@@ -229,17 +209,19 @@ export default function Dashboard({ account, user }: { account: string; user: Us
     };
     document.addEventListener("visibilitychange", resume);
     async function load() {
-      const [notices, allocations, donorData, requirements] = await Promise.all([
+      const [notices, unreadResult, allocations, donorData, requirements, foodListings] = await Promise.all([
         request<Notice[]>("operations/notifications"),
+        request<{count:number}>("operations/notifications/unread-count"),
         verified && (["history","pickups","incidents"].includes(tab) || (tab==="overview"&&!admin))
           ? request<Allocation[]>("operations/allocations"+(tab==="history"||tab==="overview"?"?history=1":"")) : [],
         verified && donor && ["list","overview"].includes(tab) ? request<Summary>("donations") : undefined,
         verified && !admin && !partner && !donor && ["list","overview","discover"].includes(tab)
           ? request<{ requirements: Need[] }>("requirements")
           : undefined,
+        verified && user.role === "NGO" && ["overview", "discover"].includes(tab) ? request<{ donations: Food[] }>("donations") : undefined,
       ]);
       if (live) {
-        setData({ notices, allocations, donorData, needs: requirements?.requirements ?? [] });
+        setData({ notices, allocations, donorData, availableFoods: foodListings?.donations ?? [], needs: requirements?.requirements ?? [], unreadCount: unreadResult.count });
         setFailure("");
       }
     }
@@ -263,53 +245,20 @@ export default function Dashboard({ account, user }: { account: string; user: Us
     data?.allocations.filter(
       (a) => a.status === "ACCEPTED" && !done(a) && (!partner || a.deliveries[0]?.status !== "DELIVERED"),
     ) ?? [];
-  const unread = data?.notices.filter((n) => n.status === "UNREAD").length || 0;
+  const unread = data?.unreadCount || 0;
+  useEffect(() => onUnread(unread), [onUnread, unread]);
   const history = tab === "history";
   const activities = history ? (data?.allocations ?? []) : pending;
-  const ratings =
-    data?.allocations.flatMap((a) =>
-      a.deliveries.flatMap((d) =>
-        d.reviews.filter((r) => r.subjectUserId === d.partnerId).map((r) => r.rating),
-      ),
-    ) ?? [];
-  const stats = partner
-    ? {
-        active: pending.length,
-        delivered: data?.allocations.filter((a) => a.deliveries[0]?.status === "DELIVERED").length,
-        rating: ratings.length
-          ? (ratings.reduce((sum, n) => sum + n, 0) / ratings.length).toFixed(1) + "/5"
-          : "Unrated",
-      }
-    : donor
-      ? data?.donorData?.impact
-      : {
-          requirements: data?.needs.length,
-          pickups: pending.length,
-          distributed: data?.allocations.filter(done).length,
-        };
+  const recordRows = activities.filter(a => {
+    const stage = a.deliveries[0]?.status || a.status;
+    const text = [a.donation.title, a.donation.pickupAddress, a.donation.donor.displayName, a.donation.donor.organization?.name, a.user.displayName, a.user.organization?.name, stage].join(" ").toLowerCase();
+    return (recordStatus === "ALL" || stage === recordStatus) && text.includes(recordSearch.trim().toLowerCase());
+  });
   return (
     <Context.Provider value={{ request, refresh, go, donor }}>
-      <div className="wrap layout hub">
-        <nav aria-label="Workspace">
-          {links.map(({ id, title, icon: Icon }) => (
-            <Link
-              key={id}
-              to={"?tab=" + id}
-              aria-current={tab === id ? "page" : undefined}
-              className={tab === id ? "active" : ""}
-            >
-              <Icon size={18} />
-              {title}
-              {id === "inbox" && unread > 0 && <span className="badge">{unread}</span>}
-            </Link>
-          ))}
-          <Link to="/profile">
-            <UserRound size={18} />
-            Profile
-          </Link>
-        </nav>
-        <main id="main" className="stack">
-          <div className="row">
+      <div className="workspace-dashboard">
+        <main id="main" className="workspace-content hub workspace-stack">
+          {!(tab === "overview" && (partner || admin)) && <div className="row">
             <div>
               <p className="eyebrow">{label(user.role)} workspace</p>
               <h1>{tab === "overview" ? "Welcome, " + user.displayName : current.title}</h1>
@@ -317,13 +266,16 @@ export default function Dashboard({ account, user }: { account: string; user: Us
             <button className="minor" aria-label="Refresh data" onClick={refresh}>
               <RefreshCw size={18} />
             </button>
-          </div>
+          </div>}
           <Feedback error={failure} />
+          {failure && <button className="minor" onClick={refresh}>Retry loading</button>}
+          {!data && !failure && tab === "inbox" && <div className="notification-loading" role="status" aria-label="Loading notifications"><span/><span/><span/></div>}
           {!data && !failure && <p role="status">Loading workspace…</p>}
           {admin && data && tab !== "inbox" && <Admin tick={tick} tab={tab} items={data.allocations} />}
-          {!admin && tab === "overview" && (
-            <>
-              <section className="org row">
+          {partner && tab === "overview" && data && <PartnerOverview user={user} items={data.allocations} notices={data.notices} onOpen={() => go("pickups")}/>}
+          {!admin && !partner && tab === "overview" && (
+              <>
+                {!verified && <section className="org row">
                 <strong>{user.organization?.name}</strong>
                 <span className="badge">{words(user.organization?.status || "Pending")}</span>
                 {!verified && (
@@ -333,76 +285,33 @@ export default function Dashboard({ account, user }: { account: string; user: Us
                       : "Contact an administrator to review your credentials."}
                   </p>
                 )}
-              </section>
+                </section>}
               {verified && data && (
                 <>
-                  <section className="card stack">
-                    <h2>{partner ? "Delivery performance" : donor ? "Meal impact" : "Activity"}</h2>
-                    <div className="totals">
-                      {Object.entries(stats ?? {}).map(([key, value]) => (
-                        <div key={key}>
-                          <strong>{value}</strong>
-                          {words(key)}
-                        </div>
-                      ))}
-                    </div>
-                    <p>
-                      {partner
-                        ? "Assigned deliveries, completed handovers and average rating."
-                        : donor
-                          ? "All-time servings only. Weights and packages are counted separately on each listing."
-                          : "Requirements, pending pickups and completed distributions."}
-                    </p>
-                    {partner ? (
-                      <Link className="btn" to="?tab=pickups">
-                        View deliveries
-                      </Link>
-                    ) : (
-                      <div className="tools">
-                        <Link className="btn" to="?tab=list&edit=new">
-                          <Plus />
-                          {donor ? "New donation" : "New requirement"}
-                        </Link>
-                        <button className="btn secondary" onClick={() => go(donor ? "pickups" : "discover")}>
-                          {donor ? "Manage pickups" : "Find food"}
-                        </button>
-                      </div>
-                    )}
-                  </section>
-                  <section className="card">
-                    <h2>Recent activity</h2>
-                    {data.allocations.slice(0, 4).map((a) => (
-                      <Link className="row activity" key={a.id} to="?tab=history">
-                        <strong>{a.donation.title}</strong>
-                        <span>
-                          {a.quantity} {a.donation.unit.toLowerCase()} ·{" "}
-                          {done(a) ? "Distributed" : words(a.deliveries[0]?.status || a.status)}
-                        </span>
-                      </Link>
-                    ))}
-                    {!data.allocations.length && <p>Your transactions will appear here.</p>}
-                  </section>
+                  <RoleOverview user={user} donorData={data.donorData} needs={data.needs} availableFoods={data.availableFoods} allocations={data.allocations} notices={data.notices} go={go}/>
                 </>
               )}
             </>
           )}
-          {data && tab === "inbox" && <Inbox items={data.notices} />}
+          {data && tab === "inbox" && <Inbox items={data.notices} unreadCount={data.unreadCount} />}
           {verified && data && tab === "list" && (
             <Listings data={data} find={(id) => setParams({ tab: "discover", need: id })} />
           )}
           {verified && data && tab === "discover" && (
-            <Discover needs={data.needs} tick={tick} selected={params.get("need") || ""} />
+              <Discover needs={data.needs} tick={tick} selected={params.get("need") || ""} availableFoods={data.availableFoods} />
           )}
-          {!admin && verified && data && (tab === "pickups" || history) && (
+          {partner && verified && data && (tab === "pickups" || history) && <PartnerAssignments items={data.allocations} history={history}/>}
+          {!admin && !partner && verified && data && (tab === "pickups" || history) && (
             <>
-              {!activities.length && (
+              {!!activities.length && <div className="role-list-filters"><label>Search records<input value={recordSearch} onChange={event => setRecordSearch(event.target.value)} placeholder="Food, organization, address"/></label><label>Status<select value={recordStatus} onChange={event => setRecordStatus(event.target.value)}><option value="ALL">All statuses</option>{[...new Set(activities.map(a => a.deliveries[0]?.status || a.status))].map(status => <option key={status} value={status}>{words(status)}</option>)}</select></label><span>{recordRows.length} records</span></div>}
+              {!recordRows.length && (
                 <p className="card">
-                  {history
+                  {activities.length ? "No records match these filters." : history
                     ? "No transactions yet."
                     : "No pending pickups. Completed distributions appear in history."}
                 </p>
               )}
-              {activities.map((a) => (
+              {recordRows.map((a) => (
                 <Pickup partner={partner} key={a.id} item={a} history={history} />
               ))}
             </>

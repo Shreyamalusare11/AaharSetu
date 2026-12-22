@@ -23,20 +23,20 @@ export type Food = Listing & {
 };
 export type Need = Listing & { neededBy: string | null; location?: { latitude: number; longitude: number } };
 export type Match = Food & { distanceKm: number; maxClaimable: string };
-export type Notice = { id: string; title: string; body: string; createdAt: string; status: string };
+export type Notice = { id: string; title: string; body: string; type?: string; createdAt: string; status: string };
 export type Allocation = {
   id: string;
   userId: string;
-  user: { displayName: string };
+  user: { displayName: string; organization?: { name: string } | null };
   status: string;
   quantity: string;
   createdAt: string;
   donation: Pick<
     Food,
-    "title" | "unit" | "storageDetails" | "allergens" | "pickupAddress" | "safetyHold" | "rejected"
-  > & { id:string; donorId: string; donor: { displayName: string }; expiresAt: string };
+    "title" | "unit" | "storageDetails" | "allergens" | "pickupAddress" | "safetyHold" | "rejected" | "photoUrls"
+  > & { id:string; donorId: string; donor: { displayName: string; organization?: { name: string } | null }; expiresAt: string };
   deliveries: {
-    id:string; inspections:{notes:string; outcome:string; inspectedAt:string}[];
+    id:string; createdAt: string; inspections:{notes:string; outcome:string; inspectedAt:string}[];
     status: string;
     selfPickup: boolean;
     inspected: boolean;
@@ -105,14 +105,16 @@ export function useAction() {
   const ctx = useContext(Context)!;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function run(fn: () => Promise<void>) {
-    if (busy) return;
+  async function run(fn: () => Promise<void>): Promise<boolean> {
+    if (busy) return false;
     setBusy(true);
     setError("");
     try {
       await fn();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to complete request.");
+      return false;
     } finally {
       setBusy(false);
       ctx.refresh();

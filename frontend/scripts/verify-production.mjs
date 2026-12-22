@@ -34,11 +34,30 @@ try {
     (await fetch(base + "/api/auth/session", { headers: { Origin: "https://other.test" } })).status,
     403,
   );
+  const dashboardImages = [
+    "/images/workspace/donor-indian-meal.webp",
+    "/images/workspace/ngo-community-meal.webp",
+    "/images/workspace/delivery-operations.webp",
+    "/images/workspace/admin-food-rescue.webp",
+  ];
+  for (const path of dashboardImages) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 200, path + " must be served by the production app");
+    assert.match(response.headers.get("content-type") || "", /image\/webp/);
+    assert((await response.arrayBuffer()).byteLength > 10000, path + " must contain image data");
+  }
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "chrome" });
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.name));
   await page.goto(base + "/");
+  const decodedImages = await page.evaluate(async (paths) => Promise.all(paths.map(async (path) => {
+    const image = new Image();
+    image.src = path;
+    await image.decode();
+    return { path, width: image.naturalWidth, height: image.naturalHeight };
+  })), dashboardImages);
+  assert(decodedImages.every((image) => image.width > 0 && image.height > 0), "dashboard photos must decode in Chromium");
   await page.locator("main h1").waitFor();
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);

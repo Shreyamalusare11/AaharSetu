@@ -4,8 +4,10 @@ import { createServer } from "node:http";
 import { app } from "../app.js";
 import { env } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
+import { assertIsolatedVerificationDatabase } from "./assert-test-database.js";
 
 if (env.NODE_ENV === "production") throw new Error("Use a development database.");
+assertIsolatedVerificationDatabase(env.DATABASE_URL);
 
 const server = createServer(app);
 const suffix = randomUUID();

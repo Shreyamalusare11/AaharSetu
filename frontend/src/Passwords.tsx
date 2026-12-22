@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, KeyRound } from "lucide-react";
 import { auth, AuthError, message } from "./auth";
 import { Brand, Feedback, Field } from "./ui";
+import "./auth.css";
 
 // A URL fragment never travels to the HTTP server. Remove it before the router starts.
 let incoming = "";
@@ -127,7 +128,7 @@ export function Recovery({ reset = false }: { reset?: boolean }) {
     incoming = "";
   }, []);
   return (
-    <main id="main" className="wrap py-8">
+    <main id="main" className="auth-recovery-page">
       <Brand />
       <div className="form-wrap py-10">
         <Link className="back" to="/login">

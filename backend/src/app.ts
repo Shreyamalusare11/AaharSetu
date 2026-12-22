@@ -19,7 +19,7 @@ app.use((req,res,next)=>{
   if(env.NODE_ENV==="production"){
     res.set("Strict-Transport-Security","max-age=31536000")
       .set("Permissions-Policy","geolocation=(self), camera=(self), microphone=()")
-      .set("Content-Security-Policy","default-src 'self'; img-src 'self' data: https:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+      .set("Content-Security-Policy","default-src 'self'; img-src 'self' data: https:; frame-src https://www.openstreetmap.org; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const origin=req.get("origin");
     if(req.path.startsWith("/api/") && origin && origin!==env.CLIENT_URL){
       res.status(403).json({error:"Origin not allowed."});return;

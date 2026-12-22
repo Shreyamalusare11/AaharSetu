@@ -4,8 +4,10 @@ import bcrypt from "bcryptjs";
 import { app } from "../app.js";
 import { prisma } from "../lib/prisma.js";
 import { env } from "../config/env.js";
+import { assertIsolatedVerificationDatabase } from "./assert-test-database.js";
 
 if (env.NODE_ENV === "production") throw new Error("Use a development database.");
+assertIsolatedVerificationDatabase(env.DATABASE_URL);
 const server = app.listen(0, "127.0.0.1");
 const password = randomUUID() + "Aa!";
 const users: string[] = [];

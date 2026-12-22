@@ -15,11 +15,13 @@ export function ShowProof({ proof }: { proof: Proof }) {
   }, [proof]);
   if (expired) return <p role="status">Code expired. Issue another code.</p>;
   return (
-    <div className="notice text-center">
-      <p>Share in person only</p>
-      {image && <img className="mx-auto" src={image} alt="Single-use handover QR code" />}
-      <strong className="text-2xl tracking-widest">{proof.otp}</strong>
-      <p>Expires {new Date(proof.expiresAt).toLocaleTimeString()}</p>
+    <div className="notice partner-proof-card" aria-live="polite">
+      <p className="workspace-eyebrow">Secure handover</p>
+      <h3>Share this code in person</h3>
+      <p>Ask the assigned collector to scan the QR or enter the one-time code. It expires at the time shown.</p>
+      {image ? <img className="partner-proof-qr" src={image} alt="Single-use handover QR code" /> : <p role="status">Preparing QR code…</p>}
+      <strong className="partner-proof-otp" aria-label={`One-time code ${proof.otp.split("").join(" ")}`}>{proof.otp}</strong>
+      <p className="partner-proof-expiry">Expires {new Date(proof.expiresAt).toLocaleTimeString()}</p>
     </div>
   );
 }
@@ -63,13 +65,14 @@ export function Confirm({
     }
   }
   return (
-    <form
+    <form className="partner-confirm-form" aria-busy={busy}
       onSubmit={(e) => {
         e.preventDefault();
         confirm(otp);
       }}
     >
-      <label>
+      <div><h3>{dropoff ? "Confirm delivery handover" : "Confirm pickup handover"}</h3><p>Scan the other participant’s QR from an image, or enter their eight-digit code.</p></div>
+      <label className="partner-qr-upload">
         Scan {dropoff?"delivery":"pickup"} QR from a photo
         <input
           type="file"
@@ -94,7 +97,7 @@ export function Confirm({
         />
       </label>
       <button className="btn" disabled={busy}>
-        Confirm {dropoff?"delivery":"pickup"}
+        {busy ? "Verifying code…" : `Confirm ${dropoff ? "delivery" : "pickup"}`}
       </button>
     </form>
   );

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
+import { mkdirSync } from "node:fs";
 import bcrypt from "bcryptjs";
 import { SMTPServer } from "smtp-server";
 import { chromium } from "playwright-core";
@@ -9,8 +10,12 @@ import { createServer } from "vite";
 import axe from "axe-core";
 import { env } from "../src/config/env.ts";
 import { prisma } from "../src/lib/prisma.ts";
+import { assertIsolatedVerificationDatabase } from "../src/scripts/assert-test-database.ts";
 
 if (env.NODE_ENV === "production") throw new Error("Use a development database.");
+assertIsolatedVerificationDatabase(env.DATABASE_URL);
+const evidenceDir = fileURLToPath(new URL("../../frontend/evidence/round07/", import.meta.url));
+if (process.env.UI_SCREENSHOTS) mkdirSync(evidenceDir, { recursive: true });
 const inbox = [];
 const smtp = new SMTPServer({
   logger: false,
@@ -141,9 +146,10 @@ try {
   page.setDefaultTimeout(12000);
   const fill = (name, value) => page.locator('input[name="' + name + '"]').fill(value);
   const click = (name) => page.getByRole("button", { name, exact: true }).click();
-  async function check() {
+  async function check(name) {
     await page.evaluate(() => document.fonts.ready);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (process.env.UI_SCREENSHOTS) await page.screenshot({ path: evidenceDir + `password-${name}.png` });
     await page.addScriptTag({ content: axe.source });
     const issues = await page.evaluate(async () =>
       (
@@ -157,9 +163,10 @@ try {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: ids[3] } });
   // The first navigation includes Vite's cold dependency build on Windows.
   await page.goto(url + "login", { timeout: 60000 });
+  if (process.env.UI_SCREENSHOTS) await page.screenshot({ path: evidenceDir + "password-login.png" });
   await page.getByText("Forgot password?", { exact: true }).click();
   await fill("email", user.email);
-  await check();
+  await check("forgot-password");
   const index = inbox.length;
   await click("Send reset link");
   const token = await readMail(user.email, index);
@@ -170,17 +177,22 @@ try {
   await fill("newPassword", replacement);
   await fill("confirmPassword", replacement);
   assert(!page.url().includes("#"));
-  await check();
+  await check("reset-password");
   await click("Reset password");
   await fill("email", user.email);
   await fill("password", replacement);
   await click("Log in");
-  await page.getByRole("link", { name: "Profile", exact: true }).click();
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  const navigationDrawer = page.getByRole("dialog", { name: "Workspace navigation" });
+  await navigationDrawer.waitFor({ state: "visible" });
+  const profileLink = navigationDrawer.getByRole("link", { name: "Profile", exact: true });
+  await profileLink.waitFor({ state: "visible" });
+  await profileLink.click();
   await fill("currentPassword", replacement);
   const changed = secret();
   await fill("newPassword", changed);
   await fill("confirmPassword", changed);
-  await check();
+  await check("profile-security");
   await click("Change password");
   await page.waitForURL("**/login");
   assert(!(await page.context().cookies()).some((c) => c.name === "aaharsetu"));

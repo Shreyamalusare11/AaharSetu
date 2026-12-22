@@ -37,6 +37,9 @@
     "esbuild@0.28.2": true
   },
   "overrides": {
-    "effect": "3.22.1"
+    "effect": "3.22.1",
+    "prisma": {
+      "mysql2": "3.27.0"
+    }
   }
 }

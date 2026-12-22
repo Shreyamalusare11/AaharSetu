@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { mkdirSync } from "node:fs";
 import axe from "axe-core";
 
 export async function dashboardFlow(browser, url, emails, password, prisma, photos) {
+  const evidenceDir = fileURLToPath(new URL("../evidence/round07/", import.meta.url));
+  if (process.env.UI_SCREENSHOTS) mkdirSync(evidenceDir, { recursive: true });
   const users = await prisma.user.findMany({ where: { email: { in: emails.slice(0, 2) } } });
   await prisma.organization.updateMany({
     where: { id: { in: users.map((u) => u.organizationId) } },
@@ -10,21 +13,61 @@ export async function dashboardFlow(browser, url, emails, password, prisma, phot
   });
   const errors = [];
   const btn = (p, name) => p.getByRole("button", { name, exact: true });
-  const nav = (p, name) => p.getByRole("link", { name, exact: true }).click();
+  async function nav(p, name) {
+    const link = p.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name, exact: typeof name === "string" });
+    if (!(await link.isVisible())) {
+      await btn(p, "Open navigation").click();
+      await link.waitFor({ state: "visible" });
+    }
+    await link.click();
+  }
   const input = (p, name) => p.locator('[name="' + name + '"]');
   async function check(p, name) {
     await p.evaluate(() => document.fonts.ready);
-    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + " overflow");
-    if (process.env.UI_SCREENSHOTS) await p.screenshot({ path: "frontend/dist/" + name + ".png" });
+    await p.waitForTimeout(220);
+    await p.locator("main h1").waitFor();
+    if (name === "partner") {
+      await p.locator(".partner-dashboard").waitFor();
+      await p.locator(".partner-welcome-image img").evaluate(img => img.decode());
+    }
+    const overflow = await p.evaluate(() => ({
+      width: document.documentElement.scrollWidth,
+      elements: [...document.querySelectorAll("body *")].map(node => {
+        const rect = node.getBoundingClientRect();
+        return { tag: node.tagName, className: typeof node.className === "string" ? node.className : "", text: node.textContent?.trim().slice(0, 48), left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
+      }).filter(node => node.width && node.right > innerWidth + 1).sort((a, b) => b.right - a.right).slice(0, 12),
+    }));
+    assert(overflow.width <= await p.evaluate(() => innerWidth), name + " overflow " + JSON.stringify(overflow));
+    if (process.env.UI_SCREENSHOTS) await p.screenshot({ path: evidenceDir + name + ".png", timeout: 30000 });
     await p.addScriptTag({ content: axe.source });
     const issues = await p.evaluate(async () =>
       (
         await window.axe.run(document, {
           runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
         })
-      ).violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+      ).violations.map((v) => [v.id, v.nodes.map((n) => ({ target: n.target, html: n.html, failureSummary: n.failureSummary }))]),
     );
     assert.deepEqual(issues, [], name + JSON.stringify(issues));
+  }
+  async function dashboardEvidence(p, role, imageSelector) {
+    await nav(p, "Overview");
+    for (const [size, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844]]) {
+      await p.setViewportSize({ width, height });
+      const image = p.locator(imageSelector);
+      await image.waitFor();
+      assert(await image.evaluate(async node => {
+        await node.decode();
+        return node.complete && node.naturalWidth > 0 && node.naturalHeight > 0;
+      }), role + " dashboard photograph did not load at " + size);
+      await check(p, "dashboard-" + role + "-" + size);
+    }
+  }
+  async function notificationEvidence(p) {
+    await nav(p, /^Notifications/);
+    for (const [size, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844]]) {
+      await p.setViewportSize({ width, height });
+      await check(p, "notifications-" + size);
+    }
   }
   async function login(i, width) {
     const p = await browser.newPage({ viewport: { width, height: 900 } });
@@ -45,7 +88,8 @@ export async function dashboardFlow(browser, url, emails, password, prisma, phot
     await input(p, "email").fill(emails[i]);
     await input(p, "password").fill(password);
     await btn(p, "Log in").click();
-    if (i === 3) await p.getByText("Network impact").waitFor();
+    if (i === 3) await p.getByRole("heading", { name: "Administrator control room" }).waitFor();
+    else if (i === 2) await p.locator("main h1").waitFor();
     else await p.getByText("Verified", { exact: true }).waitFor();
     return p;
   }
@@ -61,7 +105,8 @@ export async function dashboardFlow(browser, url, emails, password, prisma, phot
   const title = "Community lunch " + Date.now();
   const coords = { latitude: "18.512", longitude: "73.84" };
   await check(donor, "donor");
-  await nav(donor, "New donation");
+  await nav(donor, "Donations");
+  await btn(donor, "New donation").click();
   await fill(donor, {
     title,
     quantity: "20",
@@ -88,7 +133,8 @@ export async function dashboardFlow(browser, url, emails, password, prisma, phot
   );
   await donor.setViewportSize({ width: 820, height: 900 });
   await check(donor, "listing");
-  await nav(ngo, "New requirement");
+  await nav(ngo, "Requirements");
+  await btn(ngo, "New requirement").click();
   await fill(ngo, { title: "Lunch portions", quantity: "10", ...coords });
   await ngo.setViewportSize({ width: 320, height: 860 });
   await check(ngo, "requirement");
@@ -120,16 +166,21 @@ export async function dashboardFlow(browser, url, emails, password, prisma, phot
   );
   await listing.getByLabel("Claim quantity").fill("10");
   await btn(listing, "Claim food").click();
+  await btn(ngo, "Confirm claim").click();
   await ngo.getByRole("alert").filter({ hasText: "being refreshed" }).waitFor();
   await listing.getByText(/Up to 8 /).waitFor();
   await listing.getByLabel("Claim quantity").fill("7");
   await btn(listing, "Claim food").click();
+  await btn(ngo, "Confirm claim").click();
   await btn(ngo, "Self-pickup").click();
   await input(ngo, "physical").check();
   await input(ngo, "notes").fill("Temporary inspection fixture");
   await input(ngo, "outcome").selectOption("APPROVED");
   await btn(ngo, "Record inspection").click();
+  await ngo.getByRole("dialog").getByRole("button", { name: "Record inspection", exact: true }).click();
+  await ngo.getByText("Inspection decision recorded.").waitFor();
   await nav(donor, "Pickups");
+  await check(donor, "donorPickups");
   await btn(donor, "Issue pickup code").click();
   const qr = donor.getByAltText("Single-use handover QR code");
   await qr.waitFor();
@@ -140,6 +191,7 @@ export async function dashboardFlow(browser, url, emails, password, prisma, phot
   await ngo.waitForFunction(() => document.querySelector("input[inputmode=numeric]")?.value.length === 8);
   await btn(ngo, "Confirm pickup").click();
   await btn(ngo, "Confirm distribution").click();
+  await ngo.getByRole("dialog").getByRole("button", { name: "Confirm distribution", exact: true }).click();
   await nav(ngo, "History");
   await ngo.getByText("Distributed", { exact: true }).waitFor();
   await ngo.getByLabel(/^Rate /).selectOption("5");
@@ -147,9 +199,9 @@ export async function dashboardFlow(browser, url, emails, password, prisma, phot
   await ngo.getByText(/You rated/).waitFor();
   await check(ngo, "history");
   await nav(donor, "Overview");
-  await donor.locator(".totals div:last-child strong").getByText("7", { exact: true }).waitFor();
-  await donor.getByRole("link", { name: /Notifications/ }).click();
-  await btn(donor, "Mark as read").first().click();
+  await donor.locator(".role-metrics .workspace-metric-card").filter({ hasText: "Meals distributed" }).getByText("7", { exact: true }).waitFor();
+  await nav(donor, /^Notifications/);
+  await donor.getByRole("button", { name: /^Mark read:/ }).first().click();
   await nav(donor, "Donations");
   await donor.getByText(/13 available/).waitFor();
   assert.equal(
@@ -172,38 +224,60 @@ export async function dashboardFlow(browser, url, emails, password, prisma, phot
   await org.getByLabel("Review notes").fill("Checked test credentials");
   await org.getByLabel("Decision").selectOption("VERIFIED");
   await btn(org, "Save review").click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Verified", exact: true }).click();
   await org.getByText("Verified", { exact: true }).waitFor();
   const driver = await login(2, 390);
   await check(driver, "partner");
+  await dashboardEvidence(donor, "donor", ".role-welcome-image img");
+  await dashboardEvidence(ngo, "ngo", ".role-welcome-image img");
+  await dashboardEvidence(driver, "delivery-partner", ".partner-welcome-image img");
+  await dashboardEvidence(admin, "admin", ".admin-welcome-image img");
+  await notificationEvidence(donor);
   await nav(ngo, "Requirements");
   await btn(ngo, "New requirement").click();
   await fill(ngo, { title: "Transport request", quantity: "3", ...coords });
   await btn(ngo, "Save requirement").click();
   await btn(ngo.locator("article").filter({ hasText: "Transport request" }), "Find food").click();
   await btn(listing, "Claim food").click();
+  await btn(ngo, "Confirm claim").click();
   await btn(ngo, "Request delivery").click();
   await ngo.getByText("Delivery requested", { exact: true }).waitFor();
   await nav(admin, "Assignments");
   const job = admin.locator("article").filter({ hasText: title }).filter({ hasText: "Requested" });
   await job.getByLabel("Delivery partner").selectOption(driverUser.id);
-  await btn(job, "Assign partner").click();
+  const assign = btn(job, "Assign partner");
+  await assign.scrollIntoViewIfNeeded();
+  await assign.click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Assign partner", exact: true }).click();
   await nav(driver, "Deliveries");
-  await btn(driver, "Show route coordinates").click();
-  await driver.getByRole("link", { name: /Destination/ }).waitFor();
+  await btn(driver, "Show delivery locations").click();
+  await driver.getByRole("button", { name: /Destination/ }).click();
+  await driver.locator('iframe[title="OpenStreetMap showing the delivery destination"]').waitFor();
   await input(driver, "physical").check();
   await input(driver, "notes").fill("Checked packaging in person");
   await input(driver, "outcome").selectOption("APPROVED");
   await btn(driver, "Record inspection").click();
+  await driver.getByRole("dialog").getByRole("button", { name: "Record inspection", exact: true }).click();
+  await driver.getByText("Inspection decision recorded.").waitFor();
   await nav(donor, "Pickups");
   await btn(donor, "Issue pickup code").click();
   const readCode = async (p) => p.locator(".notice strong").innerText();
   await driver.getByLabel("Pickup code").fill(await readCode(donor));
-  await btn(driver, "Confirm pickup").click();
-  await btn(driver, "Start transit").click();
+  const confirmPickup = btn(driver, "Confirm pickup");
+  await confirmPickup.scrollIntoViewIfNeeded();
+  await confirmPickup.click();
+  const startTransit = btn(driver, "Start transit");
+  await startTransit.scrollIntoViewIfNeeded();
+  await startTransit.click();
   await btn(ngo, "Issue delivery code").click();
   await driver.getByLabel("Delivery code").fill(await readCode(ngo));
-  await btn(driver, "Confirm delivery").click();
-  await btn(ngo, "Confirm distribution").click();
+  const confirmDelivery = btn(driver, "Confirm delivery");
+  await confirmDelivery.scrollIntoViewIfNeeded();
+  await confirmDelivery.click();
+  const confirmDistribution = btn(ngo, "Confirm distribution");
+  await confirmDistribution.scrollIntoViewIfNeeded();
+  await confirmDistribution.click();
+  await ngo.getByRole("dialog").getByRole("button", { name: "Confirm distribution", exact: true }).click();
   await ngo.getByText(/No pending pickups/).waitFor();
   await nav(driver, "History");
   await driver

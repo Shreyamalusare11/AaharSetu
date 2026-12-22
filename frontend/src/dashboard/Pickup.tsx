@@ -3,6 +3,26 @@ import { Locations } from "./Locations";
 import { Feedback } from "../ui";
 import { date, done, useAction, words, type Allocation } from "./data";
 import { Confirm, ShowProof, type Proof } from "./Proof";
+import { ConfirmationDialog, WorkspaceImage, StatusPill } from "../workspace/components";
+import { ShieldAlert } from "lucide-react";
+
+function DeliveryTimeline({ item, delivery }: { item: Allocation; delivery: Allocation["deliveries"][number] }) {
+  const approved = [...delivery.inspections].reverse().find(entry => entry.outcome === "APPROVED");
+  const steps = [
+    { label: delivery.status === "PENDING" ? "Delivery requested" : "Partner assignment", complete: ["PENDING", "ASSIGNED", "PICKED_UP", "IN_TRANSIT", "DELIVERED"].includes(delivery.status), time: delivery.createdAt },
+    { label: "Physical food inspection", complete: delivery.inspected, time: approved?.inspectedAt },
+    { label: "Pickup verification", complete: !!delivery.pickedUpAt, time: delivery.pickedUpAt },
+    ...(!delivery.selfPickup ? [{ label: "In transit", complete: ["IN_TRANSIT", "DELIVERED"].includes(delivery.status), time: null as string | null }] : []),
+    { label: delivery.selfPickup ? "Pickup handover completed" : "Delivery handover completed", complete: !!delivery.deliveredAt, time: delivery.deliveredAt },
+  ];
+  const activeIndex = steps.findIndex(step => !step.complete);
+  const terminal = ["FAILED", "CANCELLED"].includes(delivery.status) || item.status === "CANCELLED";
+  return <section className="partner-timeline" aria-label="Delivery progress"><div className="partner-timeline-heading"><strong>Delivery progress</strong>{terminal ? <StatusPill tone="danger">{words(delivery.status === "FAILED" ? "Failed" : "Cancelled")}</StatusPill> : <StatusPill tone={delivery.status === "DELIVERED" ? "success" : "info"}>{stageTitleForTimeline(delivery.status)}</StatusPill>}</div><ol>{steps.map((step, index) => <li key={step.label} className={step.complete ? "is-complete" : index === activeIndex && !terminal ? "is-current" : "is-upcoming"}><span className="partner-timeline-node" aria-hidden="true">{step.complete ? "✓" : index + 1}</span><span><strong>{step.label}</strong>{step.time && <small>{date(step.time)}</small>}</span></li>)}</ol></section>;
+}
+
+function stageTitleForTimeline(status: string) {
+  return status === "PENDING" ? "Assignment requested" : status === "ASSIGNED" ? "Pickup preparation" : status === "PICKED_UP" ? "Pickup complete" : status === "IN_TRANSIT" ? "En route" : words(status);
+}
 
 export default function Pickup({
   item,
@@ -16,6 +36,7 @@ export default function Pickup({
   const { donor, request, run, busy, error } = useAction();
   const [proof, setProof] = useState<Proof>();
   const [success, setSuccess] = useState("");
+  const [confirmation, setConfirmation] = useState<{ title: string; description: string; label: string; danger?: boolean; execute: () => Promise<void> }>();
   const food = item.donation;
   const delivery = item.deliveries[0];
   const recipient = donor ? item.user : food.donor;
@@ -62,11 +83,15 @@ export default function Pickup({
   const issue =
     !partner && active && delivery?.inspected && (donor ? stage === "ASSIGNED" : stage === "IN_TRANSIT");
   return (
-    <article className="card stack">
+    <article className={"card stack" + (partner ? " partner-pickup-card" : "")}>
       <div className="row">
         <h2>{food.title}</h2>
-        <span className="badge">{status}</span>
+        <StatusPill tone={status === "Distributed" || status === "Delivered" ? "success" : blocked ? "danger" : stage === "IN_TRANSIT" ? "info" : "pending"}>{status}</StatusPill>
       </div>
+      {partner && !!food.photoUrls.length && <div className="partner-pickup-photos" aria-label="Donor-provided donation photographs">{food.photoUrls.slice(0, 2).map((src, index) => <WorkspaceImage key={src + index} src={src} alt={`${food.title}, donor-provided food photograph ${index + 1}`}/>)}</div>}
+      {partner && <p className="partner-organization-flow"><span><small>Pickup organization</small><strong>{food.donor.organization?.name || food.donor.displayName}</strong></span><span aria-hidden="true">→</span><span><small>Receiving organization</small><strong>{item.user.organization?.name || item.user.displayName}</strong></span></p>}
+      {partner && blocked && <div className="partner-safety-alert" role="alert"><ShieldAlert size={18}/><span><strong>{blocked}. Stop this handover.</strong> Contact the administrator before collecting or transferring this food.</span></div>}
+      {partner && <section className="partner-safety-details" aria-label="Food safety details"><h3>Food safety details</h3><p><strong>Storage:</strong> {food.storageDetails}</p><p><strong>Allergens:</strong> {food.allergens.join(", ") || "None declared"}</p><p><strong>Consume by:</strong> {date(food.expiresAt)}</p></section>}
       <strong>
         {item.quantity} {food.unit.toLowerCase()} · {recipient.displayName}
       </strong>
@@ -89,6 +114,7 @@ export default function Pickup({
           {delivery.deliveredAt && " · Delivered " + date(delivery.deliveredAt)}
         </p>
       )}
+      {partner && delivery && <DeliveryTimeline item={item} delivery={delivery} />}
       {partner && <p>Deliver to {item.user.displayName}</p>}
       {partner && active && <Locations id={delivery.id} />}
       {partner && active && stage === "PICKED_UP" && delivery.inspected && (
@@ -111,10 +137,7 @@ export default function Pickup({
             className="minor"
             disabled={busy}
             onClick={() => {
-              if (window.confirm("Cancel this claim and restore its quantity?"))
-                void run(async () => {
-                  await request("claims/" + item.id, "DELETE");
-                });
+              setConfirmation({ title: "Cancel this claim?", description: `Cancel ${item.quantity} ${food.unit.toLowerCase()} of “${food.title}”. The allocation will be released and its quantity restored if the claim is still eligible.`, label: "Cancel claim", danger: true, execute: async () => { await request("claims/" + item.id, "DELETE"); setSuccess("Claim cancelled and quantity restored."); } });
             }}
           >
             Cancel claim
@@ -132,9 +155,9 @@ export default function Pickup({
           onSubmit={(e) => {
             e.preventDefault();
             const data = new FormData(e.currentTarget);
-            const outcome = data.get("outcome");
-            if (outcome !== "REJECTED" || window.confirm("Permanently reject this entire donation?"))
-              act("INSPECT", { outcome, physical: data.has("physical"), notes: data.get("notes") });
+            const outcome = String(data.get("outcome"));
+            const payload = { outcome, physical: data.has("physical"), notes: data.get("notes") };
+            setConfirmation({ title: outcome === "REJECTED" ? "Reject this entire donation?" : "Record food inspection?", description: outcome === "REJECTED" ? `Rejecting “${food.title}” permanently blocks this donation for every claim. Record only after the required physical inspection.` : `Record the ${words(outcome).toLowerCase()} inspection outcome for “${food.title}”?`, label: outcome === "REJECTED" ? "Reject donation" : "Record inspection", danger: outcome === "REJECTED", execute: async () => { await request("operations/allocations/" + item.id, "POST", { action: "INSPECT", ...payload }); setSuccess("Inspection decision recorded."); } });
           }}
         >
           <p>
@@ -186,14 +209,7 @@ export default function Pickup({
         <button
           className="btn"
           disabled={busy}
-          onClick={() => {
-            if (
-              window.confirm(
-                "Confirm all " + item.quantity + " " + food.unit.toLowerCase() + " were distributed?",
-              )
-            )
-              act("DISTRIBUTE", { quantity: Number(item.quantity) });
-          }}
+          onClick={() => setConfirmation({ title: "Confirm full distribution?", description: `Confirm that all ${item.quantity} ${food.unit.toLowerCase()} of “${food.title}” reached the community. The current backend records distribution for the full claim only.`, label: "Confirm distribution", execute: async () => { await request("operations/allocations/" + item.id, "POST", { action: "DISTRIBUTE", quantity: Number(item.quantity) }); setSuccess("Distribution confirmed."); } })}
         >
           Confirm distribution
         </button>
@@ -263,6 +279,7 @@ export default function Pickup({
       )}
       {success && <p role="status">{success}</p>}
       <Feedback error={error} />
+      <ConfirmationDialog open={!!confirmation} title={confirmation?.title || "Confirm action"} description={confirmation?.description || ""} confirmLabel={confirmation?.label || "Confirm"} danger={confirmation?.danger} busy={busy} error={error} onClose={() => setConfirmation(undefined)} onConfirm={() => { if (confirmation) void run(confirmation.execute).then(ok => { if (ok) setConfirmation(undefined); }); }}/>
     </article>
   );
 }

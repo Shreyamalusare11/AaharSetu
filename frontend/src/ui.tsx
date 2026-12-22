@@ -20,8 +20,8 @@ export function Field({ label, hint, ...input }: InputHTMLAttributes<HTMLInputEl
     {hint && <small id={input.name + "-hint"}>{hint}</small>}
   </div>;
 }
-export function NameField({ name }: { name?: string }) {
-  return <Field label="Full name" name="displayName" defaultValue={name} autoComplete="name" required pattern=".*\S.*" maxLength={120}/>;
+export function NameField({ name, placeholder }: { name?: string; placeholder?: string }) {
+  return <Field label="Full name" name="displayName" defaultValue={name} placeholder={placeholder} autoComplete="name" required pattern=".*\S.*" maxLength={120}/>;
 }
 export function Feedback({ error }: { error: string }) {
   return error ? <p role="alert" className="error">{error}</p> : null;
