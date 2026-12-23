@@ -40,7 +40,7 @@ export default function Access({ register = false, enter, notice }: {
     } catch (err) { setError(message(err)); }
     finally { setBusy(false); }
   }
-  return <main className="access auth-page" id="main">
+  return <main className={`access auth-page${register ? " is-register" : ""}`} id="main">
     <section className="auth-story" aria-label="AaharSetu mission">
       <Brand/>
       <div className="auth-story-copy">
