@@ -1,0 +1,9 @@
+
+{
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://aaharsetu-stzu.onrender.com/api/$1"
+    }
+  ]
+}
